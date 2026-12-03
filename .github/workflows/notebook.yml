@@ -1,0 +1,28 @@
+name: notebook smoke test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install -e ".[data]" zstandard scikit-learn pandas tqdm jupyter nbconvert ipykernel
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Run the notebook on a small sample
+        run: |
+          sed -e 's/N = 100_000/N = 2_000/' -e 's/epochs=6/epochs=1/' \
+              -e 's#!pip -q install git+https://github.com/iyertejas/chess-concepts-coach.git zstandard#pass#' \
+              notebooks/learn_concepts.ipynb > smoke.ipynb
+          jupyter nbconvert --to notebook --execute smoke.ipynb --output smoke-out.ipynb --ExecutePreprocessor.timeout=1200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: notebook-output
+          path: smoke-out.ipynb
