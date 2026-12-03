@@ -3,8 +3,13 @@ name: review games
 on:
   workflow_dispatch:
     inputs:
-      lichess_user:
-        description: Lichess username
+      site:
+        description: Where the games are
+        type: choice
+        options: [lichess, chesscom]
+        default: lichess
+      username:
+        description: Username on that site
         required: true
       max_games:
         description: Number of recent games
@@ -29,14 +34,16 @@ jobs:
       - name: Review games
         env:
           STOCKFISH_PATH: /usr/games/stockfish
-          LICHESS_USER: ${{ inputs.lichess_user }}
+          SITE: ${{ inputs.site }}
+          USERNAME: ${{ inputs.username }}
           MAX_GAMES: ${{ inputs.max_games }}
           NARRATE: ${{ inputs.narrate }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
+          set -o pipefail
           flags=""
           if [ "$NARRATE" = "true" ]; then flags="--narrate"; fi
-          chesscoach review --lichess "$LICHESS_USER" --max-games "$MAX_GAMES" $flags | tee review.txt
+          chesscoach review "--$SITE" "$USERNAME" --max-games "$MAX_GAMES" $flags | tee review.txt
           { echo '```'; cat review.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:

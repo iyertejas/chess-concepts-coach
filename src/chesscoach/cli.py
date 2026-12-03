@@ -12,7 +12,7 @@ import chess
 from .concepts import VOCABULARY, color_name, find_facts
 from .engine import EngineNotFound, StockfishEngine
 from .extract import candidate_concepts, extract_file
-from .games import fetch_lichess_games, player_color, read_pgn_file
+from .games import PlayerNotFound, fetch_chesscom_games, fetch_lichess_games, player_color, read_pgn_file
 from .llm import AnthropicLLM, MissingAPIKey
 from .narrate import narrate
 from .review import review_game
@@ -27,8 +27,9 @@ def _build_parser() -> argparse.ArgumentParser:
     source = review.add_mutually_exclusive_group(required=True)
     source.add_argument("--pgn", type=Path, help="PGN file with one or more games.")
     source.add_argument("--lichess", metavar="USERNAME", help="Fetch recent games of a Lichess user.")
+    source.add_argument("--chesscom", metavar="USERNAME", help="Fetch recent games of a Chess.com user.")
     review.add_argument("--player", help="Only review this player's moves (name as in the PGN). "
-                                         "Defaults to the Lichess username.")
+                                         "Defaults to the Lichess or Chess.com username.")
     review.add_argument("--max-games", type=int, default=5)
     review.add_argument("--depth", type=int, default=16, help="Stockfish search depth.")
     review.add_argument("--threshold", type=float, default=10.0,
@@ -63,9 +64,12 @@ def _cmd_review(args: argparse.Namespace) -> int:
     if args.pgn:
         games = read_pgn_file(args.pgn)[: args.max_games]
         player_name = args.player
-    else:
+    elif args.lichess:
         games = fetch_lichess_games(args.lichess, max_games=args.max_games)
         player_name = args.player or args.lichess
+    else:
+        games = fetch_chesscom_games(args.chesscom, max_games=args.max_games)
+        player_name = args.player or args.chesscom
     if not games:
         print("No games found.", file=sys.stderr)
         return 1
@@ -148,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
                 "candidates": _cmd_candidates, "extract": _cmd_extract}
     try:
         return commands[args.command](args)
-    except (EngineNotFound, MissingAPIKey) as error:
+    except (EngineNotFound, MissingAPIKey, PlayerNotFound) as error:
         print(error, file=sys.stderr)
         return 2
 

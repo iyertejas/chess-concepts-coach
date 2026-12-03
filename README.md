@@ -8,7 +8,7 @@ Explanations have two layers. The **evidence** comes from Stockfish and rule-bas
 
 ## What it does now
 
-- **Review games.** Fetch your Lichess games (or read a PGN), find the critical moments with Stockfish, and explain each one with verified facts: what your move allowed, what the best move would have achieved, and the lines that show it.
+- **Review games.** Fetch your Lichess or Chess.com games (or read a PGN), find the critical moments with Stockfish, and explain each one with verified facts: what your move allowed, what the best move would have achieved, and the lines that show it.
 - **List concepts in a position.** Run the rule-based checkers on any position.
 - **Narrate (optional).** Commentary on each critical moment written by an LLM from the evidence and checked claim by claim; if it fails the checks twice, the plain explanation is used.
 - **Label commentary (pilot).** Use an LLM to translate human chess comments into the concept vocabulary, then keep only the labels that are true on the board. Phrases outside the vocabulary are collected as candidates for new concepts.
@@ -28,7 +28,7 @@ Reviewing Black's moves.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/try_in_colab.ipynb)
 
-Or run the **review games** workflow from the Actions tab: enter a Lichess username and read the result in the run summary.
+Or run the **review games** workflow from the Actions tab: choose the site, enter a username and read the result in the run summary.
 
 ## Install
 
@@ -45,6 +45,9 @@ pip install -e ".[dev]"
 ```bash
 # Review your 5 most recent Lichess games (blitz, rapid, classical)
 chesscoach review --lichess <username>
+
+# ... or Chess.com games
+chesscoach review --chesscom <username>
 
 # Review games from a PGN file, only the moves of one player
 chesscoach review --pgn examples/scholars_mate.pgn --player Bob
