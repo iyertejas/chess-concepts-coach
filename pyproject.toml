@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chess-concepts-coach"
+version = "0.1.0"
+description = "Explain chess games in human concepts, verified against the board and the engine."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["chess>=1.10", "requests>=2.28"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+chesscoach = "chesscoach.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

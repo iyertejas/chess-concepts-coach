@@ -1,0 +1,4 @@
+{"fen": "4k3/8/8/8/3P4/8/8/4K3 w - - 0 1", "comment": "White's d-pawn is isolated, but it is also passed, so in this ending it is a strength."}
+{"fen": "4k3/8/8/8/1b6/8/3N4/4K3 w - - 0 1", "comment": "The knight on d2 is pinned and cannot move."}
+{"fen": "r5k1/8/8/8/8/8/5PPP/6K1 w - - 0 1", "move": "h3", "comment": "Making room for the king: the back rank was a real worry."}
+{"fen": "4k3/8/3p4/4p3/4P3/5N2/8/4K3 w - - 0 1", "move": "Nd2", "comment": "The knight heads for d5 via f1 and e3. Black can never chase it from that hole."}
