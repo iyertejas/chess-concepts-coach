@@ -10,6 +10,7 @@ from pathlib import Path
 import chess
 
 from .concepts import VOCABULARY, color_name, find_facts
+from .data import comments_from_games, fetch_lichess_studies, fetch_lichess_study
 from .engine import EngineNotFound, StockfishEngine
 from .extract import candidate_concepts, extract_file
 from .games import PlayerNotFound, fetch_chesscom_games, fetch_lichess_games, player_color, read_pgn_file
@@ -52,6 +53,15 @@ def _build_parser() -> argparse.ArgumentParser:
                                                     "candidates for new concepts.")
     candidates.add_argument("labelled", type=Path, help="Output of `chesscoach extract`.")
     candidates.add_argument("--min-count", type=int, default=2)
+
+    comments = sub.add_parser("comments", help="Extract human commentary from annotated PGNs into JSONL "
+                                                "(input for `chesscoach extract`).")
+    comment_source = comments.add_mutually_exclusive_group(required=True)
+    comment_source.add_argument("--pgn", type=Path, help="Annotated PGN file.")
+    comment_source.add_argument("--lichess-studies", metavar="USERNAME", help="All public studies of a Lichess user.")
+    comment_source.add_argument("--study", metavar="STUDY_ID", help="One Lichess study (8-character id from its URL).")
+    comments.add_argument("output", type=Path, help="Where to write the JSONL (appends if it exists).")
+    comments.add_argument("--min-length", type=int, default=15, help="Skip comments shorter than this.")
 
     extract = sub.add_parser("extract", help="Label commentary with concepts using an LLM and keep "
                                              "only labels that check out on the board.")
@@ -142,6 +152,21 @@ def _cmd_candidates(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_comments(args: argparse.Namespace) -> int:
+    if args.pgn:
+        games = read_pgn_file(args.pgn)
+    elif args.lichess_studies:
+        games = fetch_lichess_studies(args.lichess_studies)
+    else:
+        games = fetch_lichess_study(args.study)
+    rows = comments_from_games(games, min_length=args.min_length)
+    with open(args.output, "a", encoding="utf-8") as out:
+        for row in rows:
+            out.write(json.dumps(row) + "\n")
+    print(f"Wrote {len(rows)} comments from {len(games)} games or chapters to {args.output}.")
+    return 0
+
+
 def _cmd_extract(args: argparse.Namespace) -> int:
     counts = extract_file(args.input, args.output, AnthropicLLM(model=args.model), limit=args.limit)
     print(f"Labelled {counts['comments']} comments: {counts['verified']} labels verified, "
@@ -152,7 +177,7 @@ def _cmd_extract(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     commands = {"review": _cmd_review, "facts": _cmd_facts, "concepts": _cmd_concepts,
-                "candidates": _cmd_candidates, "extract": _cmd_extract}
+                "candidates": _cmd_candidates, "comments": _cmd_comments, "extract": _cmd_extract}
     try:
         return commands[args.command](args)
     except (EngineNotFound, MissingAPIKey, PlayerNotFound) as error:

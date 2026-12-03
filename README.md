@@ -28,6 +28,8 @@ Reviewing Black's moves.
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/try_in_colab.ipynb)
 
+**Learning concepts:** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/learn_concepts.ipynb) trains a small network on Lichess puzzles to recognise rule-based concepts and puzzle themes (free data, free GPU).
+
 Or run the **review games** workflow from the Actions tab: choose the site, enter a username and read the result in the run summary.
 
 ## Install
@@ -62,6 +64,10 @@ chesscoach facts "4k3/8/3p4/4p3/4P3/5N2/8/4K3 w - - 0 1"
 # The concept vocabulary
 chesscoach concepts
 
+# Collect human commentary from annotated PGNs or Lichess studies
+chesscoach comments --lichess-studies <username> comments.jsonl
+chesscoach comments --study <study-id> comments.jsonl
+
 # Label commentary with concepts (needs ANTHROPIC_API_KEY)
 chesscoach extract examples/comments.jsonl labels.jsonl
 
@@ -89,6 +95,7 @@ The full design has three stages:
 
 Next milestones:
 
+- [ ] Concept-learning experiments 1-2 (rule concepts, puzzle themes): `notebooks/learn_concepts.ipynb`
 - [ ] Extraction pilot on a few hundred real comments; check precision by hand
 - [ ] Audit commentary sources (Lichess studies, GameKnot) for volume, licence and content
 - [ ] Stage 1 prototype: concept model trained on extracted labels
