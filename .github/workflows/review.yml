@@ -1,0 +1,44 @@
+name: review games
+
+on:
+  workflow_dispatch:
+    inputs:
+      lichess_user:
+        description: Lichess username
+        required: true
+      max_games:
+        description: Number of recent games
+        default: "3"
+      narrate:
+        description: LLM commentary (needs the ANTHROPIC_API_KEY repository secret)
+        type: boolean
+        default: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Stockfish
+        run: sudo apt-get update && sudo apt-get install -y stockfish
+      - name: Install package
+        run: pip install -e .
+      - name: Review games
+        env:
+          STOCKFISH_PATH: /usr/games/stockfish
+          LICHESS_USER: ${{ inputs.lichess_user }}
+          MAX_GAMES: ${{ inputs.max_games }}
+          NARRATE: ${{ inputs.narrate }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          flags=""
+          if [ "$NARRATE" = "true" ]; then flags="--narrate"; fi
+          chesscoach review --lichess "$LICHESS_USER" --max-games "$MAX_GAMES" $flags | tee review.txt
+          { echo '```'; cat review.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review
+          path: review.txt

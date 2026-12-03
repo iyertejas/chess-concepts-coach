@@ -24,6 +24,12 @@ Reviewing Black's moves.
   Better was 3... g6 (g6 Qf3 Nf6).
 ```
 
+## Try it in the browser
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/try_in_colab.ipynb)
+
+Or run the **review games** workflow from the Actions tab: enter a Lichess username and read the result in the run summary.
+
 ## Install
 
 You need Python 3.10+ and [Stockfish](https://stockfishchess.org/download/) (`brew install stockfish`, `apt install stockfish`, or set `STOCKFISH_PATH`).
