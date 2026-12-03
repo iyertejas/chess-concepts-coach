@@ -85,7 +85,7 @@ def _cmd_review(args: argparse.Namespace) -> int:
     if not games:
         print("No games found.", file=sys.stderr)
         return 1
-    llm = AnthropicLLM(model=args.model, max_tokens=400) if args.narrate else None
+    llm = AnthropicLLM(model=args.model) if args.narrate else None
     reviews = []
     with StockfishEngine(args.engine, depth=args.depth) as engine:
         for game in games:

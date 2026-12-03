@@ -30,3 +30,19 @@ def test_missing_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     with pytest.raises(MissingAPIKey):
         AnthropicLLM()
+
+
+def test_thinking_is_switched_off_per_model(monkeypatch):
+    sent = []
+
+    def post(url, json, **kwargs):
+        sent.append(json)
+        return FakeResponse(200, {"content": [{"type": "text", "text": "ok"}]})
+
+    monkeypatch.setattr(llm_module.requests, "post", post)
+    AnthropicLLM(model="claude-haiku-5-5", api_key="k")("x")
+    AnthropicLLM(model="claude-sonnet-5-5", api_key="k")("x")
+    AnthropicLLM(model="claude-sonnet-5-5", api_key="k", thinking=True)("x")
+    assert sent[0]["thinking"] == {"type": "disabled"}
+    assert sent[1]["thinking"] == {"type": "between_tools"}
+    assert "thinking" not in sent[2]

@@ -20,6 +20,19 @@ class MissingAPIKey(RuntimeError):
     pass
 
 
+def thinking_off(model: str) -> dict | None:
+    """Request field that turns off up-front thinking, which otherwise uses up ``max_tokens``.
+
+    Haiku 5.5 accepts ``disabled``; Sonnet 5.5 rejects it and takes ``between_tools`` instead
+    (without tools the reply is then plain text).
+    """
+    if "haiku" in model:
+        return {"type": "disabled"}
+    if "sonnet" in model:
+        return {"type": "between_tools"}
+    return None
+
+
 class AnthropicLLM:
     """Client for the Anthropic Messages API (needs ANTHROPIC_API_KEY).
 
@@ -30,7 +43,7 @@ class AnthropicLLM:
     url = "https://api.anthropic.com/v1/messages"
 
     def __init__(self, model: str | None = None, api_key: str | None = None,
-                 max_tokens: int = 512, timeout: float = 60.0, max_retries: int = 5):
+                 max_tokens: int = 1024, timeout: float = 60.0, max_retries: int = 5, thinking: bool = False):
         self.model = model or os.environ.get("CHESSCOACH_MODEL", DEFAULT_MODEL)
         self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY")
         if not self.api_key:
@@ -38,17 +51,21 @@ class AnthropicLLM:
         self.max_tokens = max_tokens
         self.timeout = timeout
         self.max_retries = max_retries
+        self.thinking = thinking
         self.input_tokens = 0
         self.output_tokens = 0
 
     def __call__(self, prompt: str) -> str:
+        payload = {"model": self.model, "max_tokens": self.max_tokens,
+                   "messages": [{"role": "user", "content": prompt}]}
+        if not self.thinking and (off := thinking_off(self.model)) is not None:
+            payload["thinking"] = off
         for attempt in range(self.max_retries + 1):
             response = requests.post(
                 self.url,
                 headers={"x-api-key": self.api_key, "anthropic-version": "2023-06-01",
                          "content-type": "application/json"},
-                json={"model": self.model, "max_tokens": self.max_tokens,
-                      "messages": [{"role": "user", "content": prompt}]},
+                json=payload,
                 timeout=self.timeout,
             )
             if response.status_code in _RETRY_STATUS and attempt < self.max_retries:

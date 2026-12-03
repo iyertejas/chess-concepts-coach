@@ -99,6 +99,11 @@ def _positions(moment: Moment) -> list[chess.Board]:
 def check_narration(text: str, moment: Moment) -> list[str]:
     """Problems with a draft commentary; an empty list means every checkable claim holds."""
     problems: list[str] = []
+    stripped = text.strip()
+    if not stripped:
+        return ["the commentary is empty"]
+    if stripped[-1] not in ".!?)\"'":
+        problems.append("the commentary stops mid-sentence")
     allowed_moves = {_norm(s) for s in moment.played_line + moment.best_line}
     allowed_moves |= {_norm(moment.played.split()[-1]), _norm(moment.best.split()[-1])}
     for move in SAN_MOVE.findall(text):

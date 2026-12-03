@@ -68,3 +68,8 @@ def test_narrate_falls_back_to_template():
 def test_prompt_contains_evidence():
     prompt = build_prompt(blunder())
     assert "Qxf7#" in prompt and "g6" in prompt and "Black" in prompt
+
+
+def test_empty_or_cut_off_commentary_is_rejected():
+    assert check_narration("   ", blunder()) == ["the commentary is empty"]
+    assert "the commentary stops mid-sentence" in check_narration("After 3... g6 Black is", blunder())
