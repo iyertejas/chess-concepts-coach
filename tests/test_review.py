@@ -97,3 +97,37 @@ def test_play_line_stops_at_illegal_move():
     moves = [chess.Move.from_uci("e2e4"), chess.Move.from_uci("e2e4")]
     _, sans = play_line(board, moves)
     assert sans == ["e4"]
+
+
+def test_describe_move_wording():
+    from chesscoach.review import describe_move
+
+    board = chess.Board("4k3/8/8/8/6q1/8/8/4K1R1 w - - 0 1")
+    assert describe_move(board, chess.Move.from_uci("g1g4")) == "Rxg4, capturing the queen on g4"
+    fork = chess.Board("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1")
+    text = describe_move(fork, chess.Move.from_uci("b5c7"))
+    assert text == "Nc7+, giving check and forking the rook on a8 and the king on e8"
+
+
+def test_compare_facts_reports_only_new_facts():
+    from chesscoach.review import compare_facts
+
+    before = chess.Board("4k3/8/8/8/3P4/8/8/4K3 w - - 0 1")  # isolated passed pawn on d4
+    m = chess.Move.from_uci
+    played_end, _ = play_line(before, [m("e1e2"), m("e8d7")])
+    best_end, _ = play_line(before, [m("d4d5"), m("e8e7")])
+    allowed, missed = compare_facts(before, played_end, best_end, chess.WHITE)
+    assert allowed == []  # the isolated d4 pawn was already there
+    assert ("passed_pawn", chess.WHITE, ("d5",)) in [f.key for f in missed]
+    assert all(f.beneficiary == chess.WHITE for f in missed)
+
+
+def test_select_moments_keeps_largest_losses_in_game_order():
+    from chesscoach.review import Moment, select_moments
+
+    def moment(ply, loss):
+        return Moment(ply, chess.WHITE, chess.STARTING_FEN, "x", "y", 50 + loss, 50, [], [])
+
+    moments = [moment(1, 12), moment(3, 40), moment(5, 15), moment(7, 25)]
+    assert [m.ply for m in select_moments(moments, 2)] == [3, 7]
+    assert select_moments(moments, None) == moments

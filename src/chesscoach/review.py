@@ -80,31 +80,54 @@ def describe_move(board: chess.Board, move: chess.Move) -> str:
     parts = []
     if board.is_capture(move):
         captured = "pawn" if board.is_en_passant(move) else chess.piece_name(board.piece_type_at(move.to_square))
-        parts.append(f"captures the {captured} on {chess.square_name(move.to_square)}")
+        parts.append(f"capturing the {captured} on {chess.square_name(move.to_square)}")
     if board.gives_check(move):
-        parts.append("gives check")
+        parts.append("giving check")
     after = board.copy(stack=False)
     after.push(move)
     for fact in find_facts(after, colors=(board.turn,), concepts=("fork",)):
         if fact.squares[0] == chess.square_name(move.to_square):
-            parts.append(f"forks: {fact.text}")
+            parts.append("forking " + " and ".join(
+                f"the {chess.piece_name(after.piece_type_at(chess.parse_square(sq)))} on {sq}"
+                for sq in fact.squares[1:]))
     if not parts:
         return san
-    return f"{san} {', '.join(parts)}"
+    if len(parts) > 1:
+        return f"{san}, {', '.join(parts[:-1])} and {parts[-1]}"
+    return f"{san}, {parts[0]}"
 
 
 def _fact_order(fact: Fact) -> int:
     return _CATEGORY_ORDER.get(CONCEPTS[fact.concept].category, 99)
 
 
-def compare_facts(played_end: chess.Board, best_end: chess.Board, mover: chess.Color,
+def _touched_squares(end: chess.Board) -> set[str]:
+    """Squares the moves of a line came from or went to (``end`` must hold the line in its move stack)."""
+    names = set()
+    for move in end.move_stack:
+        names.add(chess.square_name(move.from_square))
+        names.add(chess.square_name(move.to_square))
+    return names
+
+
+def compare_facts(before: chess.Board, played_end: chess.Board, best_end: chess.Board, mover: chess.Color,
                   limit: int = 3) -> tuple[list[Fact], list[Fact]]:
-    """Facts the played line allowed (bad for mover) and the best line would have given (good for mover)."""
+    """Facts the played line allowed (bad for mover) and the best line would have given (good for mover).
+
+    A fact counts only if it is *new*: absent before the move and absent at the end of the other
+    line. Facts on squares the line itself touched come first, then by category.
+    """
+    existing = {f.key for f in find_facts(before)}
     played = {f.key: f for f in find_facts(played_end)}
     best = {f.key: f for f in find_facts(best_end)}
-    allowed = sorted((f for k, f in played.items() if k not in best and f.beneficiary != mover), key=_fact_order)
-    missed = sorted((f for k, f in best.items() if k not in played and f.beneficiary == mover), key=_fact_order)
-    return allowed[:limit], missed[:limit]
+
+    def select(facts: dict, other: dict, end: chess.Board, good_for_mover: bool) -> list[Fact]:
+        touched = _touched_squares(end)
+        new = [f for k, f in facts.items()
+               if k not in other and k not in existing and (f.beneficiary == mover) == good_for_mover]
+        return sorted(new, key=lambda f: (not touched.intersection(f.squares), _fact_order(f)))[:limit]
+
+    return select(played, best, played_end, False), select(best, played, best_end, True)
 
 
 @dataclass
@@ -142,7 +165,7 @@ class Moment:
         if self.mate_allowed is not None:
             sentences.append(f"It allows mate in {self.mate_allowed}: {' '.join(self.played_line[1:])}.")
         elif self.threat:
-            sentences.append(f"The reply is {self.threat}.")
+            sentences.append(f"The strongest reply is {self.threat}.")
         if self.material_swing >= 2:
             sentences.append(
                 f"After {' '.join(self.played_line)}, {who} is {self.material_swing} points of material "
@@ -203,9 +226,20 @@ def evaluate(engine: Engine, board: chess.Board) -> Analysis:
     return engine.analyse(board)
 
 
+def select_moments(moments: list[Moment], max_moments: int | None) -> list[Moment]:
+    """The ``max_moments`` largest losses, kept in game order."""
+    if max_moments is None or len(moments) <= max_moments:
+        return moments
+    keep = sorted(moments, key=lambda m: m.loss, reverse=True)[:max_moments]
+    return sorted(keep, key=lambda m: m.ply)
+
+
 def review_game(game: chess.pgn.Game, engine: Engine, player: chess.Color | None = None,
-                threshold: float = 10.0, horizon: int = 4) -> GameReview:
-    """Find and explain the critical moments of ``game`` (only ``player``'s moves if given)."""
+                threshold: float = 10.0, horizon: int = 4, max_moments: int | None = None) -> GameReview:
+    """Find and explain the critical moments of ``game`` (only ``player``'s moves if given).
+
+    With ``max_moments``, only the largest losses are explained, in game order.
+    """
     boards = [game.board()]
     moves = list(game.mainline_moves())
     for move in moves:
@@ -234,7 +268,7 @@ def review_game(game: chess.pgn.Game, engine: Engine, player: chess.Color | None
         best_move = a_before.pv[0]
         played_end, played_line = play_line(before, [move, *a_after.pv], horizon)
         best_end, best_line = play_line(before, list(a_before.pv), horizon)
-        allowed, missed = compare_facts(played_end, best_end, mover)
+        allowed, missed = compare_facts(before, played_end, best_end, mover)
         reply = a_after.pv[0] if a_after.pv else None
         threat = describe_move(boards[i + 1], reply) if reply is not None and reply in boards[i + 1].legal_moves else None
         mate_allowed = a_after.mate if a_after.mate is not None and a_after.mate > 0 else None
@@ -255,4 +289,4 @@ def review_game(game: chess.pgn.Game, engine: Engine, player: chess.Color | None
             allowed=allowed,
             missed=missed,
         ))
-    return GameReview(headers=dict(game.headers), player=player, moments=moments)
+    return GameReview(headers=dict(game.headers), player=player, moments=select_moments(moments, max_moments))

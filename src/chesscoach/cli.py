@@ -35,6 +35,8 @@ def _build_parser() -> argparse.ArgumentParser:
     review.add_argument("--threshold", type=float, default=10.0,
                         help="Minimum drop in winning chances, in percentage points.")
     review.add_argument("--engine", help="Path to Stockfish (default: $STOCKFISH_PATH or on PATH).")
+    review.add_argument("--max-moments", type=int, default=5,
+                        help="Explain at most this many moments per game, the largest losses (default 5).")
     review.add_argument("--json", action="store_true", help="Print JSON instead of text.")
     review.add_argument("--narrate", action="store_true",
                         help="Commentary written by an LLM and checked against the evidence "
@@ -81,7 +83,8 @@ def _cmd_review(args: argparse.Namespace) -> int:
             if player_name and color is None:
                 print(f"Skipping a game without {player_name}.", file=sys.stderr)
                 continue
-            review = review_game(game, engine, player=color, threshold=args.threshold)
+            review = review_game(game, engine, player=color, threshold=args.threshold,
+                                 max_moments=args.max_moments)
             narrations = [narrate(m, llm) for m in review.moments] if llm else None
             reviews.append((review, narrations))
             if not args.json:
