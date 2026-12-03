@@ -11,8 +11,10 @@ import chess
 
 from .concepts import VOCABULARY, color_name, find_facts
 from .engine import EngineNotFound, StockfishEngine
-from .extract import AnthropicLLM, extract_file
+from .extract import candidate_concepts, extract_file
 from .games import fetch_lichess_games, player_color, read_pgn_file
+from .llm import AnthropicLLM, MissingAPIKey
+from .narrate import narrate
 from .review import review_game
 
 
@@ -33,11 +35,20 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="Minimum drop in winning chances, in percentage points.")
     review.add_argument("--engine", help="Path to Stockfish (default: $STOCKFISH_PATH or on PATH).")
     review.add_argument("--json", action="store_true", help="Print JSON instead of text.")
+    review.add_argument("--narrate", action="store_true",
+                        help="Commentary written by an LLM and checked against the evidence "
+                             "(needs ANTHROPIC_API_KEY).")
+    review.add_argument("--model", help="Model for --narrate (default: $CHESSCOACH_MODEL or a Claude Sonnet model).")
 
     facts = sub.add_parser("facts", help="List the rule-checked concepts present in a position.")
     facts.add_argument("fen", help="Position in FEN, in quotes.")
 
     sub.add_parser("concepts", help="List the concept vocabulary.")
+
+    candidates = sub.add_parser("candidates", help="Recurring commentary phrases outside the vocabulary: "
+                                                    "candidates for new concepts.")
+    candidates.add_argument("labelled", type=Path, help="Output of `chesscoach extract`.")
+    candidates.add_argument("--min-count", type=int, default=2)
 
     extract = sub.add_parser("extract", help="Label commentary with concepts using an LLM and keep "
                                              "only labels that check out on the board.")
@@ -58,6 +69,7 @@ def _cmd_review(args: argparse.Namespace) -> int:
     if not games:
         print("No games found.", file=sys.stderr)
         return 1
+    llm = AnthropicLLM(model=args.model, max_tokens=400) if args.narrate else None
     reviews = []
     with StockfishEngine(args.engine, depth=args.depth) as engine:
         for game in games:
@@ -66,24 +78,35 @@ def _cmd_review(args: argparse.Namespace) -> int:
                 print(f"Skipping a game without {player_name}.", file=sys.stderr)
                 continue
             review = review_game(game, engine, player=color, threshold=args.threshold)
-            reviews.append(review)
+            narrations = [narrate(m, llm) for m in review.moments] if llm else None
+            reviews.append((review, narrations))
             if not args.json:
-                _print_review(review)
+                _print_review(review, narrations)
     if args.json:
-        print(json.dumps([r.to_dict() for r in reviews], indent=2))
+        print(json.dumps([_review_json(r, n) for r, n in reviews], indent=2))
     return 0
 
 
-def _print_review(review) -> None:
+def _review_json(review, narrations) -> dict:
+    data = review.to_dict()
+    if narrations:
+        for moment, narration in zip(data["moments"], narrations):
+            moment["narration"] = narration.text
+            moment["narration_fallback"] = narration.fallback
+    return data
+
+
+def _print_review(review, narrations=None) -> None:
     print(f"\n== {review.title()} ==")
     if review.player is not None:
         print(f"Reviewing {color_name(review.player)}'s moves.")
     if not review.moments:
         print("No critical moments found.")
-    for moment in review.moments:
+    for i, moment in enumerate(review.moments):
         print(f"\n{moment.played}: {moment.classification} "
               f"({moment.win_before:.0f}% -> {moment.win_after:.0f}%)")
-        print(f"  {moment.explanation()}")
+        text = narrations[i].text if narrations else moment.explanation()
+        print(f"  {text}")
 
 
 def _cmd_facts(args: argparse.Namespace) -> int:
@@ -103,6 +126,15 @@ def _cmd_concepts(_: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_candidates(args: argparse.Namespace) -> int:
+    found = candidate_concepts(args.labelled, min_count=args.min_count)
+    if not found:
+        print("No recurring phrases outside the vocabulary yet.")
+    for phrase, count in found:
+        print(f"{count:5}  {phrase}")
+    return 0
+
+
 def _cmd_extract(args: argparse.Namespace) -> int:
     counts = extract_file(args.input, args.output, AnthropicLLM(model=args.model), limit=args.limit)
     print(f"Labelled {counts['comments']} comments: {counts['verified']} labels verified, "
@@ -112,10 +144,11 @@ def _cmd_extract(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    commands = {"review": _cmd_review, "facts": _cmd_facts, "concepts": _cmd_concepts, "extract": _cmd_extract}
+    commands = {"review": _cmd_review, "facts": _cmd_facts, "concepts": _cmd_concepts,
+                "candidates": _cmd_candidates, "extract": _cmd_extract}
     try:
         return commands[args.command](args)
-    except EngineNotFound as error:
+    except (EngineNotFound, MissingAPIKey) as error:
         print(error, file=sys.stderr)
         return 2
 

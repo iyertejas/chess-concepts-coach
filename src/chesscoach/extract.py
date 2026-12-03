@@ -19,19 +19,17 @@ move and, failing that, before it.
 from __future__ import annotations
 
 import json
-import os
+import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Iterable
 
 import chess
 import requests
 
 from .concepts import CHECKERS, CONCEPTS, VOCABULARY
-
-LLM = Callable[[str], str]
-
-DEFAULT_MODEL = "claude-sonnet-5-5"
+from .llm import LLM
 
 PROMPT = """You label chess commentary with concepts from a fixed vocabulary.
 
@@ -167,29 +165,20 @@ def extract_file(input_path: str | Path, output_path: str | Path, llm: LLM,
     return counts
 
 
-class AnthropicLLM:
-    """Minimal client for the Anthropic Messages API (needs ANTHROPIC_API_KEY)."""
+def candidate_concepts(labelled_path: str | Path, min_count: int = 2) -> list[tuple[str, int]]:
+    """Recurring phrases outside the vocabulary ("other" in extraction output), most frequent first.
 
-    url = "https://api.anthropic.com/v1/messages"
-
-    def __init__(self, model: str | None = None, api_key: str | None = None,
-                 max_tokens: int = 512, timeout: float = 60.0):
-        self.model = model or os.environ.get("CHESSCOACH_MODEL", DEFAULT_MODEL)
-        self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY")
-        if not self.api_key:
-            raise RuntimeError("Set ANTHROPIC_API_KEY to use LLM extraction.")
-        self.max_tokens = max_tokens
-        self.timeout = timeout
-
-    def __call__(self, prompt: str) -> str:
-        response = requests.post(
-            self.url,
-            headers={"x-api-key": self.api_key, "anthropic-version": "2023-06-01",
-                     "content-type": "application/json"},
-            json={"model": self.model, "max_tokens": self.max_tokens,
-                  "messages": [{"role": "user", "content": prompt}]},
-            timeout=self.timeout,
-        )
-        response.raise_for_status()
-        blocks = response.json().get("content", [])
-        return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+    These are candidates for new concepts. A candidate joins the vocabulary only once it has a
+    description, a checker that picks out its examples, and evidence that it helps.
+    """
+    counts: Counter[str] = Counter()
+    with open(labelled_path, encoding="utf-8") as src:
+        for line in src:
+            if not line.strip():
+                continue
+            for phrase in json.loads(line).get("other", []):
+                key = re.sub(r"[^a-z0-9 '-]", "", str(phrase).lower()).strip()
+                key = re.sub(r"\s+", " ", key)
+                if key:
+                    counts[key] += 1
+    return [(phrase, n) for phrase, n in counts.most_common() if n >= min_count]

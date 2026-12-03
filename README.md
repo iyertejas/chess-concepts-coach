@@ -2,7 +2,7 @@
 
 Engines know the best move but can't say why. This project explains chess games in **human concepts** (isolated pawns, outposts, pins, back-rank weaknesses, plans) and aims to teach each player the concepts that hold them back.
 
-Every explanation is grounded: the engine decides what was good or bad, and each concept the app mentions is checked on the board by a rule. Nothing is left to an LLM's imagination.
+Explanations have two layers. The **evidence** comes from Stockfish and rule-based concept checkers: what was good or bad, the lines that show it, and facts that are true on the board. An optional **narrator** (an LLM) turns the evidence into commentary in the style of a good chess video, free to use any chess language, under one rule: show, don't assert. A claim checker makes sure every move it mentions is in a computed line and every piece it names is really on that square.
 
 **Status:** v0. A command-line tool that reviews your games and an extraction pilot for learning concepts from human commentary. No trained models yet; see the [roadmap](#roadmap).
 
@@ -10,7 +10,8 @@ Every explanation is grounded: the engine decides what was good or bad, and each
 
 - **Review games.** Fetch your Lichess games (or read a PGN), find the critical moments with Stockfish, and explain each one with verified facts: what your move allowed, what the best move would have achieved, and the lines that show it.
 - **List concepts in a position.** Run the rule-based checkers on any position.
-- **Label commentary (pilot).** Use an LLM to translate human chess comments into the concept vocabulary, then keep only the labels that are true on the board.
+- **Narrate (optional).** Commentary on each critical moment written by an LLM from the evidence and checked claim by claim; if it fails the checks twice, the plain explanation is used.
+- **Label commentary (pilot).** Use an LLM to translate human chess comments into the concept vocabulary, then keep only the labels that are true on the board. Phrases outside the vocabulary are collected as candidates for new concepts.
 
 Illustrative output (the exact numbers depend on Stockfish and its search depth):
 
@@ -43,7 +44,8 @@ chesscoach review --lichess <username>
 chesscoach review --pgn examples/scholars_mate.pgn --player Bob
 
 # Options: --max-games N, --depth D (Stockfish depth, default 16),
-#          --threshold T (min drop in winning chances, default 10 points), --json
+#          --threshold T (min drop in winning chances, default 10 points), --json,
+#          --narrate (LLM commentary checked against the evidence; needs ANTHROPIC_API_KEY)
 
 # Concepts present in a position
 chesscoach facts "4k3/8/3p4/4p3/4P3/5N2/8/4K3 w - - 0 1"
@@ -53,13 +55,18 @@ chesscoach concepts
 
 # Label commentary with concepts (needs ANTHROPIC_API_KEY)
 chesscoach extract examples/comments.jsonl labels.jsonl
+
+# Recurring phrases outside the vocabulary: candidates for new concepts
+chesscoach candidates labels.jsonl
 ```
 
 ## How it works
 
-**Concepts** (`src/chesscoach/concepts.py`). A fixed vocabulary of human chess ideas. Concepts that can be checked by rule (18 so far: tactics, king safety, development, pawn structure, squares, pieces) have a checker that returns *facts*: instances of the concept with the squares involved. Plans and dynamic ideas (minority attack, initiative, prophylaxis, ...) are in the vocabulary for labelling commentary but have no rule.
+**Concepts** (`src/chesscoach/concepts.py`). A vocabulary of human chess ideas, meant to grow: new concepts are proposed from recurring commentary phrases (and later from positions where the engine's move has no concept) and join once they have a checker and examples. Concepts that can be checked by rule (18 so far: tactics, king safety, development, pawn structure, squares, pieces) have a checker that returns *facts*: instances of the concept with the squares involved. Plans and dynamic ideas (minority attack, initiative, prophylaxis, ...) are in the vocabulary for labelling commentary but have no rule.
 
 **Review** (`src/chesscoach/review.py`). Winning chances come from the engine's evaluation via the logistic curve Lichess uses. A move is a critical moment if it loses at least 10 percentage points against the engine's best move (inaccuracy 10, mistake 20, blunder 30). The explanation follows two lines from the position before the move (the move played and the engine's best move, each continued with best play for a few moves, longer while captures and checks continue) and compares the concept facts at the end of each.
+
+**Narrator** (`src/chesscoach/narrate.py`). The LLM gets only the evidence for a moment and writes 3 to 5 sentences of commentary. The checker rejects moves that are not in the computed lines, pieces placed on squares where they never stand, squares outside the evidence, and claims about material that the engine line does not show. A rejected draft is retried once with the problems listed.
 
 **Extraction** (`src/chesscoach/extract.py`). The LLM only reads the comment and translates it into the vocabulary; it never judges the position. Each label is then checked against the board: verified labels are kept, labels for concepts without a rule are kept unchecked, and false labels are dropped.
 

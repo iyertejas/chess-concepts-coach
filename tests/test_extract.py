@@ -84,3 +84,13 @@ def test_extract_file(tmp_path):
 def test_prompt_lists_vocabulary():
     prompt = build_prompt(ISOLATED, None, "comment")
     assert "minority_attack" in prompt and "isolated_pawn" in prompt
+
+
+def test_candidate_concepts(tmp_path):
+    from chesscoach.extract import candidate_concepts
+
+    path = tmp_path / "labels.jsonl"
+    rows = [{"other": ["Overloaded queen", "zwischenzug"]}, {"other": ["overloaded queen!"]}, {"other": []}]
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    assert candidate_concepts(path) == [("overloaded queen", 2)]
+    assert ("zwischenzug", 1) in candidate_concepts(path, min_count=1)
