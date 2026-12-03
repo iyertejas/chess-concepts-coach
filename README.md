@@ -29,6 +29,7 @@ Reviewing Black's moves.
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/try_in_colab.ipynb)
 
 **Learning concepts:** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/learn_concepts.ipynb) trains a small network on Lichess puzzles to recognise rule-based concepts and puzzle themes (free data, free GPU).
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/commentary_concepts.ipynb) turns human commentary from annotated games into checked concept labels (needs an Anthropic API key; a sample of 500 comments costs cents).
 
 Or run the **review games** workflow from the Actions tab: choose the site, enter a username and read the result in the run summary.
 
