@@ -31,6 +31,9 @@ import requests
 from .concepts import CHECKERS, CONCEPTS, VOCABULARY
 from .llm import LLM
 
+# Labelling comments is reading comprehension in bulk: the small model is the default.
+EXTRACTION_MODEL = "claude-haiku-5-5"
+
 PROMPT = """You label chess commentary with concepts from a fixed vocabulary.
 
 Position before the move (FEN): {fen}

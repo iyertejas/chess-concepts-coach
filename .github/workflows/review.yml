@@ -18,6 +18,11 @@ on:
         description: LLM commentary (needs the ANTHROPIC_API_KEY repository secret)
         type: boolean
         default: false
+      model:
+        description: Model for the commentary
+        type: choice
+        options: [claude-sonnet-5-5, claude-haiku-5-5]
+        default: claude-sonnet-5-5
 
 jobs:
   review:
@@ -38,11 +43,12 @@ jobs:
           USERNAME: ${{ inputs.username }}
           MAX_GAMES: ${{ inputs.max_games }}
           NARRATE: ${{ inputs.narrate }}
+          MODEL: ${{ inputs.model }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set -o pipefail
           flags=""
-          if [ "$NARRATE" = "true" ]; then flags="--narrate"; fi
+          if [ "$NARRATE" = "true" ]; then flags="--narrate --model $MODEL"; fi
           chesscoach review "--$SITE" "$USERNAME" --max-games "$MAX_GAMES" $flags | tee review.txt
           { echo '```'; cat review.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

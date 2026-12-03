@@ -12,7 +12,7 @@ import chess
 from .concepts import VOCABULARY, color_name, find_facts
 from .data import comments_from_games, fetch_lichess_studies, fetch_lichess_study
 from .engine import EngineNotFound, StockfishEngine
-from .extract import candidate_concepts, extract_file
+from .extract import EXTRACTION_MODEL, candidate_concepts, extract_file
 from .games import PlayerNotFound, fetch_chesscom_games, fetch_lichess_games, player_color, read_pgn_file
 from .llm import AnthropicLLM, MissingAPIKey
 from .narrate import narrate
@@ -67,7 +67,7 @@ def _build_parser() -> argparse.ArgumentParser:
                                              "only labels that check out on the board.")
     extract.add_argument("input", type=Path, help="JSONL file: fen, optional move, comment per line.")
     extract.add_argument("output", type=Path, help="Where to write the labelled JSONL.")
-    extract.add_argument("--model", help="Model name (default: $CHESSCOACH_MODEL or a Claude Sonnet model).")
+    extract.add_argument("--model", default=EXTRACTION_MODEL, help=f"Model name (default: {EXTRACTION_MODEL}).")
     extract.add_argument("--limit", type=int, help="Only label the first N comments.")
     return parser
 
