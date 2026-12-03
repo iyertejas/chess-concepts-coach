@@ -15,7 +15,7 @@ from .engine import EngineNotFound, StockfishEngine
 from .extract import EXTRACTION_MODEL, candidate_concepts, extract_file
 from .games import PlayerNotFound, fetch_chesscom_games, fetch_lichess_games, player_color, read_pgn_file
 from .llm import AnthropicLLM, MissingAPIKey
-from .narrate import narrate
+from .narrate import NARRATION_MODEL, narrate
 from .review import review_game
 
 
@@ -42,7 +42,7 @@ def _build_parser() -> argparse.ArgumentParser:
     review.add_argument("--narrate", action="store_true",
                         help="Commentary written by an LLM and checked against the evidence "
                              "(needs ANTHROPIC_API_KEY).")
-    review.add_argument("--model", help="Model for --narrate (default: $CHESSCOACH_MODEL or a Claude Sonnet model).")
+    review.add_argument("--model", help=f"Model for --narrate (default: {NARRATION_MODEL}).")
 
     facts = sub.add_parser("facts", help="List the rule-checked concepts present in a position.")
     facts.add_argument("fen", help="Position in FEN, in quotes.")
@@ -85,7 +85,7 @@ def _cmd_review(args: argparse.Namespace) -> int:
     if not games:
         print("No games found.", file=sys.stderr)
         return 1
-    llm = AnthropicLLM(model=args.model) if args.narrate else None
+    llm = AnthropicLLM(model=args.model or NARRATION_MODEL) if args.narrate else None
     reviews = []
     with StockfishEngine(args.engine, depth=args.depth) as engine:
         for game in games:

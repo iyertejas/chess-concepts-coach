@@ -32,6 +32,20 @@ SAN_MOVE = re.compile(
 )
 SQUARE = re.compile(r"\b([a-h][1-8])\b")
 PIECE_ON_SQUARE = re.compile(r"\b(king|queen|rook|bishop|knight|pawn)s?\s+on\s+([a-h][1-8])\b", re.IGNORECASE)
+# "the g5 bishop", "the d5-knight"
+SQUARE_PIECE = re.compile(r"\b([a-h][1-8])[\s-](king|queen|rook|bishop|knight|pawn)s?\b", re.IGNORECASE)
+_PIECE = (r"(?:the|a|an|your|their|his|her|its|White's|Black's)?\s*"
+          r"(?:free\s+|loose\s+|hanging\s+|undefended\s+)?(king|queen|rook|bishop|knight|pawn)")
+_TAKE = r"(?:grab|captur|tak|win|snatch|collect|pick|gobbl|eat|swallow)\w*(?:\s+up)?"
+_CAPTURE_SAN = r"([KQRBN]?[a-h]?[1-8]?x[a-h][1-8](?:=[QRBN])?)[+#]?"
+# "Qxg5, grabbing the bishop" and "grabs the bishop with Qxg5"
+CAPTURE_THEN_PIECE = re.compile(_CAPTURE_SAN + r"\s*,?\s+" + _TAKE + r"\s+" + _PIECE, re.IGNORECASE)
+PIECE_THEN_CAPTURE = re.compile(_TAKE + r"\s+" + _PIECE + r"(?:\s+on\s+[a-h][1-8])?\s+(?:with|by|via)\s+"
+                                + _CAPTURE_SAN, re.IGNORECASE)
+MAX_WORDS = 110
+
+# Haiku's commentary was as good as Sonnet's in our comparison, at about a twentieth of the price.
+NARRATION_MODEL = "claude-haiku-5-5"
 MATERIAL_CLAIM = re.compile(
     r"\b(win|wins|winning|won|lose|loses|losing|lost|drops?|dropping|hangs?|hanging)\s+"
     r"(?:a|an|the|his|her|its|their|White's|Black's)?\s*(pawn|knight|bishop|rook|queen|piece|exchange|material)\b",
@@ -45,7 +59,8 @@ Evidence, computed by Stockfish and rule-based checks. It is the only source of 
 {evidence}
 
 Rules:
-- Write 3 to 5 sentences of plain prose: no headings, no lists.
+- Write 3 or 4 sentences of plain prose, at most 90 words: no headings, no lists.
+- Vary how you open; do not start with an exclamation such as "Oh" or "Ouch".
 - Say what went wrong and what the better idea was, in ideas a club player understands. \
 Use any chess vocabulary and vivid description you like.
 - Show, don't assert: only mention moves that appear in the lines above, in the same notation. \
@@ -82,18 +97,26 @@ def build_prompt(moment: Moment) -> str:
     return PROMPT.format(who=color_name(moment.color), evidence=json.dumps(evidence(moment), indent=2))
 
 
-def _positions(moment: Moment) -> list[chess.Board]:
-    """The position before the move and every position along the two computed lines."""
+def _positions(moment: Moment) -> tuple[list[chess.Board], dict[str, set[int]]]:
+    """Every position along the two computed lines, and what each capture in them takes.
+
+    The second value maps a capture in SAN (without check marks) to the piece types it captures.
+    """
     boards = [chess.Board(moment.fen_before)]
+    captures: dict[str, set[int]] = {}
     for line in (moment.played_line, moment.best_line):
         board = chess.Board(moment.fen_before)
         for san in line:
             try:
-                board.push(board.parse_san(san))
+                move = board.parse_san(san)
             except ValueError:
                 break
+            if board.is_capture(move):
+                taken = chess.PAWN if board.is_en_passant(move) else board.piece_type_at(move.to_square)
+                captures.setdefault(_norm(san), set()).add(taken)
+            board.push(move)
             boards.append(board.copy(stack=False))
-    return boards
+    return boards, captures
 
 
 def check_narration(text: str, moment: Moment) -> list[str]:
@@ -110,7 +133,10 @@ def check_narration(text: str, moment: Moment) -> list[str]:
         if _norm(move) not in allowed_moves:
             problems.append(f"the move {move} is not in the computed lines")
 
-    boards = _positions(moment)
+    if len(stripped.split()) > MAX_WORDS:
+        problems.append(f"the commentary is longer than {MAX_WORDS} words")
+
+    boards, captures = _positions(moment)
     occupied: set[tuple[str, int]] = set()
     squares: set[str] = set()
     for board in boards:
@@ -123,6 +149,16 @@ def check_narration(text: str, moment: Moment) -> list[str]:
         piece_type = chess.PIECE_NAMES.index(name.lower())
         if (square.lower(), piece_type) not in occupied:
             problems.append(f"there is no {name.lower()} on {square} in the position or the computed lines")
+    for square, name in SQUARE_PIECE.findall(text):
+        if (square.lower(), chess.PIECE_NAMES.index(name.lower())) not in occupied:
+            problems.append(f"there is no {name.lower()} on {square} in the position or the computed lines")
+    capture_claims = [(san, name) for san, name in CAPTURE_THEN_PIECE.findall(text)]
+    capture_claims += [(san, name) for name, san in PIECE_THEN_CAPTURE.findall(text)]
+    for san, name in capture_claims:
+        taken = captures.get(_norm(san))
+        if taken is not None and chess.PIECE_NAMES.index(name.lower()) not in taken:
+            actual = " or ".join(sorted(chess.piece_name(t) for t in taken))
+            problems.append(f"{san} captures a {actual}, not a {name.lower()}")
     for square in SQUARE.findall(text):
         if square not in squares:
             problems.append(f"the square {square} is not part of the evidence")

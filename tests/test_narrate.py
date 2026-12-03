@@ -73,3 +73,18 @@ def test_prompt_contains_evidence():
 def test_empty_or_cut_off_commentary_is_rejected():
     assert check_narration("   ", blunder()) == ["the commentary is empty"]
     assert "the commentary stops mid-sentence" in check_narration("After 3... g6 Black is", blunder())
+
+
+def test_wrong_piece_names_are_caught():
+    moment = blunder()
+    assert any("no bishop on h5" in p for p in check_narration("The h5 bishop eyes f7.", moment))
+    problems = check_narration("White plays Qxf7#, grabbing the knight.", moment)
+    assert "Qxf7 captures a pawn, not a knight" in problems
+    problems = check_narration("White grabs the knight with Qxf7#.", moment)
+    assert "Qxf7 captures a pawn, not a knight" in problems
+    assert check_narration("White plays Qxf7#, grabbing the pawn.", moment) == []
+
+
+def test_overlong_commentary_is_rejected():
+    long_text = " ".join(["Black should defend f7."] * 30)
+    assert any("longer than" in p for p in check_narration(long_text, blunder()))
