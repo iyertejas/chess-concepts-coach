@@ -18,6 +18,7 @@ from .games import PlayerNotFound, fetch_chesscom_games, fetch_lichess_games, pl
 from .llm import MissingAPIKey, make_llm
 from .narrate import NARRATION_MODEL, narrate
 from .review import review_game
+from .story import game_summary
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -133,6 +134,7 @@ def _review_json(review, narrations) -> dict:
 
 def _print_review(review, narrations=None) -> None:
     print(f"\n== {review.title()} ==")
+    print(game_summary(review))
     if review.player is not None:
         print(f"Reviewing {color_name(review.player)}'s moves.")
     if not review.moments:

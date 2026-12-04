@@ -142,6 +142,7 @@ class Moment:
     played_line: list[str]
     best_line: list[str]
     mate_allowed: int | None = None
+    mate_missed: int | None = None
     material_swing: int = 0
     threat: str | None = None
     allowed: list[Fact] = field(default_factory=list)
@@ -156,27 +157,10 @@ class Moment:
         return classify(self.loss)
 
     def explanation(self) -> str:
-        who = color_name(self.color)
-        article = "an" if self.classification[0] in "aeiou" else "a"
-        sentences = [
-            f"{self.played} was {article} {self.classification}: {who}'s winning chances went from "
-            f"{self.win_before:.0f}% to {self.win_after:.0f}%."
-        ]
-        if self.mate_allowed is not None:
-            sentences.append(f"It allows mate in {self.mate_allowed}: {' '.join(self.played_line[1:])}.")
-        elif self.threat:
-            sentences.append(f"The strongest reply is {self.threat}.")
-        if self.material_swing >= 2:
-            sentences.append(
-                f"After {' '.join(self.played_line)}, {who} is {self.material_swing} points of material "
-                f"worse off than in the best line."
-            )
-        if self.allowed:
-            sentences.append("It allowed: " + "; ".join(f.text for f in self.allowed) + ".")
-        sentences.append(f"Better was {self.best} ({' '.join(self.best_line)}).")
-        if self.missed:
-            sentences.append("That line would have given: " + "; ".join(f.text for f in self.missed) + ".")
-        return " ".join(sentences)
+        """Commentator-style explanation, built by rules from the evidence (see :mod:`chesscoach.story`)."""
+        from .story import tell
+
+        return tell(self)
 
     def to_dict(self) -> dict:
         return {
@@ -191,6 +175,7 @@ class Moment:
             "played_line": self.played_line,
             "best_line": self.best_line,
             "mate_allowed": self.mate_allowed,
+            "mate_missed": self.mate_missed,
             "material_swing": self.material_swing,
             "threat": self.threat,
             "allowed": [f.to_dict() for f in self.allowed],
@@ -272,6 +257,7 @@ def review_game(game: chess.pgn.Game, engine: Engine, player: chess.Color | None
         reply = a_after.pv[0] if a_after.pv else None
         threat = describe_move(boards[i + 1], reply) if reply is not None and reply in boards[i + 1].legal_moves else None
         mate_allowed = a_after.mate if a_after.mate is not None and a_after.mate > 0 else None
+        mate_missed = a_before.mate if a_before.mate is not None and a_before.mate > 0 and mate_allowed is None else None
         swing = material_balance(best_end, mover) - material_balance(played_end, mover)
         moments.append(Moment(
             ply=i,
@@ -284,6 +270,7 @@ def review_game(game: chess.pgn.Game, engine: Engine, player: chess.Color | None
             played_line=played_line,
             best_line=best_line,
             mate_allowed=mate_allowed,
+            mate_missed=mate_missed,
             material_swing=max(swing, 0),
             threat=threat,
             allowed=allowed,

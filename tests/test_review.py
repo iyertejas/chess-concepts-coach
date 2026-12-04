@@ -72,7 +72,7 @@ def test_review_finds_the_blunder_that_allows_mate():
     assert moment.classification == "blunder"
     assert moment.mate_allowed == 1
     text = moment.explanation()
-    assert "mate in 1" in text and "Qxf7#" in text
+    assert "mate" in text and "4. Qxf7#" in text and text.startswith("3...Nf6??")
     assert moment.to_dict()["classification"] == "blunder"
 
 
