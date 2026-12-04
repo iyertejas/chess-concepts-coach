@@ -44,9 +44,9 @@ def test_verify_label():
 
 def test_label_comment_keeps_only_verified_or_uncheckable_labels():
     answer = json.dumps({"concepts": [
-        {"concept": "isolated_pawn", "color": "white", "squares": ["d4"]},
-        {"concept": "doubled_pawns", "color": "white", "squares": ["d4"]},
-        {"concept": "initiative", "color": "white", "squares": []},
+        {"concept": "isolated_pawn", "color": "white", "squares": ["d4"], "evidence": "lonely d-pawn"},
+        {"concept": "doubled_pawns", "color": "white", "squares": ["d4"], "evidence": "d-pawn"},
+        {"concept": "initiative", "color": "white", "squares": [], "evidence": "is a target"},
     ], "other": []})
     llm = fake_llm(answer)
     record = label_comment({"fen": ISOLATED, "comment": "White's lonely d-pawn is a target."}, llm)
@@ -60,7 +60,8 @@ def test_label_comment_checks_position_after_move():
     for san in ["e4", "d5"]:
         board.push_san(san)
     fen = board.fen()
-    answer = json.dumps({"concepts": [{"concept": "hanging_piece", "color": "black", "squares": []}]})
+    answer = json.dumps({"concepts": [{"concept": "hanging_piece", "color": "black", "squares": [],
+                                       "evidence": "grabs the pawn"}]})
     record = label_comment({"fen": fen, "move": "exd5", "comment": "White grabs the pawn."}, fake_llm(answer))
     assert record["move"] == "exd5"
     # after exd5 no black piece is hanging, so the label is dropped
@@ -73,7 +74,8 @@ def test_extract_file(tmp_path):
     src.write_text(json.dumps({"fen": ISOLATED, "comment": "Isolated d-pawn."}) + "\n"
                    + json.dumps({"fen": ISOLATED, "move": "Kz9", "comment": "bad move"}) + "\n")
     out = tmp_path / "labels.jsonl"
-    llm = fake_llm('{"concepts": [{"concept": "isolated_pawn", "color": "white", "squares": ["d4"]}]}')
+    llm = fake_llm('{"concepts": [{"concept": "isolated_pawn", "color": "white", "squares": ["d4"], '
+                   '"evidence": "Isolated d-pawn"}]}')
     counts = extract_file(src, out, llm)
     assert counts == {"comments": 2, "verified": 1, "unchecked": 0, "dropped": 0, "errors": 1}
     lines = [json.loads(l) for l in out.read_text().splitlines()]
@@ -94,3 +96,17 @@ def test_candidate_concepts(tmp_path):
     path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     assert candidate_concepts(path) == [("overloaded queen", 2)]
     assert ("zwischenzug", 1) in candidate_concepts(path, min_count=1)
+
+
+def test_labels_need_supporting_words_in_the_comment():
+    from chesscoach.extract import evidence_in_comment
+
+    assert evidence_in_comment("lonely  D-pawn!", "White's lonely d-pawn is a target.")
+    assert not evidence_in_comment("", "anything")
+    answer = json.dumps({"concepts": [
+        {"concept": "pawn_break", "color": "white", "squares": [], "evidence": "Velimirovic Attack"},
+        {"concept": "initiative", "color": "white", "squares": [], "evidence": "takes the initiative"},
+    ]})
+    record = label_comment({"fen": ISOLATED, "comment": "Fischer liked the Velimirovic Attack."}, fake_llm(answer))
+    assert [l["concept"] for l in record["labels"]] == ["pawn_break"]  # quoted, unchecked: kept
+    assert record["dropped"][0]["reason"] == "no supporting words in the comment"

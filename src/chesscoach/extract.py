@@ -48,11 +48,12 @@ that the comment does not mention, even if they are present on the board.
 For each concept give:
 - "color": the side it belongs to ("white" or "black"): whose pawn is isolated, whose piece \
 is pinned, who has the outpost, who is attacking;
-- "squares": the squares the comment refers to (an empty list if none).
+- "squares": the squares the comment refers to (an empty list if none);
+- "evidence": the exact words from the comment that express the concept, copied character for character.
 Put short phrases that express a chess idea missing from the vocabulary under "other".
 
 Answer with JSON only, in exactly this form:
-{{"concepts": [{{"concept": "isolated_pawn", "color": "white", "squares": ["d4"]}}], "other": []}}
+{{"concepts": [{{"concept": "isolated_pawn", "color": "white", "squares": ["d4"], "evidence": "the lonely d-pawn"}}], "other": []}}
 """
 
 
@@ -79,19 +80,36 @@ class Label:
     squares: tuple[str, ...]
     verified: bool | None
     reason: str
+    evidence: str = ""
 
     def to_dict(self) -> dict:
         return {"concept": self.concept, "color": self.color, "squares": list(self.squares),
-                "verified": self.verified, "reason": self.reason}
+                "evidence": self.evidence, "verified": self.verified, "reason": self.reason}
 
 
-def verify_label(raw: dict, boards: Iterable[chess.Board]) -> Label:
+def _normalise(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", text.lower()).split())
+
+
+def evidence_in_comment(evidence: str, comment: str) -> bool:
+    """Whether the quoted words occur in the comment, ignoring case, punctuation and spacing."""
+    quote = _normalise(evidence)
+    return bool(quote) and quote in _normalise(comment)
+
+
+def verify_label(raw: dict, boards: Iterable[chess.Board], comment: str | None = None) -> Label:
+    """Check one label: known concept, valid colour and squares, quoted in the comment, true on the board.
+
+    The quote check applies only when ``comment`` is given. It is the only guard for concepts
+    without a rule, such as plans.
+    """
     concept_id = str(raw.get("concept", ""))
     color_text = str(raw.get("color", "")).lower()
     squares = tuple(str(s).lower() for s in (raw.get("squares") or ()))
+    evidence = str(raw.get("evidence") or "")
 
     def label(verified: bool | None, reason: str) -> Label:
-        return Label(concept_id, color_text, squares, verified, reason)
+        return Label(concept_id, color_text, squares, verified, reason, evidence)
 
     concept = CONCEPTS.get(concept_id)
     if concept is None:
@@ -100,6 +118,8 @@ def verify_label(raw: dict, boards: Iterable[chess.Board]) -> Label:
         return label(False, "invalid colour")
     if any(s not in chess.SQUARE_NAMES for s in squares):
         return label(False, "invalid square")
+    if comment is not None and not evidence_in_comment(evidence, comment):
+        return label(False, "no supporting words in the comment")
     if not concept.checkable:
         return label(None, "no rule for this concept")
     color = chess.WHITE if color_text == "white" else chess.BLACK
@@ -132,7 +152,7 @@ def label_comment(row: dict, llm: LLM) -> dict:
         after.push(move)
         boards = [after, before]
     raw_labels, other = parse_response(llm(build_prompt(before.fen(), move_san, row["comment"])))
-    labels = [verify_label(raw, boards) for raw in raw_labels]
+    labels = [verify_label(raw, boards, row["comment"]) for raw in raw_labels]
     return {
         "fen": before.fen(),
         "move": move_san,
