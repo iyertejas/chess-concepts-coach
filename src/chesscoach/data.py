@@ -28,7 +28,10 @@ from .games import USER_AGENT, PlayerNotFound, read_games
 # ---------------------------------------------------------------- encoding
 
 PIECE_PLANES = 12  # our pawn..king, then their pawn..king
-NUM_PLANES = 19    # + 4 castling rights + en passant square + move from + move to
+NUM_PLANES = 23    # + 4 castling rights + en passant square + move from + move to + 4 attack planes
+
+# Value of the cheapest attacker, for the attack planes (the king counts as 10).
+_ATTACK_VALUE = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 10}
 
 
 def oriented(board: chess.Board) -> chess.Board:
@@ -37,11 +40,16 @@ def oriented(board: chess.Board) -> chess.Board:
 
 
 def encode_board(board: chess.Board, move: chess.Move | None = None):
-    """A ``(19, 8, 8)`` float32 array; indices are ``[plane, rank, file]`` from the mover's view.
+    """A ``(23, 8, 8)`` float32 array; indices are ``[plane, rank, file]`` from the mover's view.
 
     Planes 0-5: the mover's pawns, knights, bishops, rooks, queens, king; 6-11: the opponent's;
     12-15: castling rights (our king side, our queen side, theirs, theirs), constant planes;
-    16: en passant square; 17-18: from- and to-square of ``move``, if given.
+    16: en passant square; 17-18: from- and to-square of ``move``, if given;
+    19-20: how many of our / their pieces attack each square;
+    21-22: value of our / their cheapest attacker of each square (pawn 1, knight and bishop 3,
+    rook 5, queen 9, king 10; 0 if none).
+
+    All entries are whole numbers, so the array can be stored as uint8.
     """
     import numpy as np
 
@@ -57,6 +65,13 @@ def encode_board(board: chess.Board, move: chess.Move | None = None):
         planes[12 + i] = float(right)
     if b.ep_square is not None:
         planes[16, chess.square_rank(b.ep_square), chess.square_file(b.ep_square)] = 1.0
+    for square in chess.SQUARES:
+        rank, file = chess.square_rank(square), chess.square_file(square)
+        for side, (count_plane, value_plane) in ((chess.WHITE, (19, 21)), (chess.BLACK, (20, 22))):
+            attackers = b.attackers(side, square)
+            if attackers:
+                planes[count_plane, rank, file] = len(attackers)
+                planes[value_plane, rank, file] = min(_ATTACK_VALUE[b.piece_type_at(a)] for a in attackers)
     if move is not None:
         for plane, square in ((17, move.from_square), (18, move.to_square)):
             if flip:

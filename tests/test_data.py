@@ -77,3 +77,12 @@ def test_cli_comments_from_pgn(tmp_path):
     out = tmp_path / "comments.jsonl"
     assert main(["comments", "--pgn", str(pgn), str(out)]) == 0
     assert json.loads(out.read_text().splitlines()[0])["move"] == "e5"
+
+
+def test_attack_planes():
+    planes = encode_board(chess.Board())
+    assert planes[19, 2, 4] == 2 and planes[21, 2, 4] == 1  # e3: attacked by our d2 and f2 pawns
+    assert planes[19, 2, 5] == 3 and planes[21, 2, 5] == 1  # f3: e2, g2 pawns and the g1 knight
+    assert planes[20, 5, 4] == 2 and planes[22, 5, 4] == 1  # e6 from their side
+    assert planes[20, 2, 4] == 0  # they attack nothing on our third rank
+    assert np.array_equal(planes, np.round(planes))  # whole numbers: safe to store as uint8
