@@ -31,7 +31,7 @@ def test_numbered_line():
 def test_material_story_leads_with_the_point():
     text = tell(moment())
     assert text.startswith("19. Qf3?? leaves the pawn on c2 unprotected.")
-    assert "costs White a pawn" in text
+    assert "Black wins the pawn on c2: 19. Qf3 Qxc2." in text
     assert "from slightly better to clearly worse" in text
     assert "19. Qd3" in text and "with Kh1 to follow" in text
     assert "%" not in text
