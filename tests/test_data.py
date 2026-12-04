@@ -86,3 +86,36 @@ def test_attack_planes():
     assert planes[20, 5, 4] == 2 and planes[22, 5, 4] == 1  # e6 from their side
     assert planes[20, 2, 4] == 0  # they attack nothing on our third rank
     assert np.array_equal(planes, np.round(planes))  # whole numbers: safe to store as uint8
+
+
+def _hanging_from_planes(planes, ours):
+    """Recompute 'some non-pawn, non-king piece of one side is hanging' from the encoding alone."""
+    own_count, opp_count = (planes[19], planes[20]) if ours else (planes[20], planes[19])
+    opp_cheapest = planes[22] if ours else planes[21]
+    first = 1 if ours else 7  # knight plane for that side
+    for offset, value in enumerate((3, 3, 5, 9)):  # knight, bishop, rook, queen
+        here = planes[first + offset] == 1
+        if np.any(here & (opp_count > 0) & ((own_count == 0) | (opp_cheapest < value))):
+            return 1
+    return 0
+
+
+def test_attack_planes_contain_the_hanging_piece_rule():
+    import random
+
+    random.seed(7)
+    names = RULE_LABELS
+    checked = 0
+    for _ in range(40):
+        board = chess.Board()
+        for _ in range(random.randint(10, 60)):
+            moves = list(board.legal_moves)
+            if not moves:
+                break
+            board.push(random.choice(moves))
+            planes = encode_board(board)
+            labels = dict(zip(names, rule_labels(board)))
+            assert _hanging_from_planes(planes, True) == labels["hanging_piece:us"], board.fen()
+            assert _hanging_from_planes(planes, False) == labels["hanging_piece:them"], board.fen()
+            checked += 1
+    assert checked > 500
