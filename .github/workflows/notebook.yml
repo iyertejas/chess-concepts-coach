@@ -18,7 +18,7 @@ jobs:
       - name: Run the notebook on a small sample
         run: |
           sed -e 's/N = 300_000/N = 2_000/' -e 's/epochs=12/epochs=1/' \
-              -e 's#!pip -q install git+https://github.com/iyertejas/chess-concepts-coach.git zstandard#pass#' \
+              -e 's/"!pip/"# pip/' \
               notebooks/learn_concepts.ipynb > smoke.ipynb
           jupyter nbconvert --to notebook --execute smoke.ipynb --output smoke-out.ipynb --ExecutePreprocessor.timeout=1200
       - uses: actions/upload-artifact@v4
