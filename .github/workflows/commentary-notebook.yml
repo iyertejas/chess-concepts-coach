@@ -1,0 +1,27 @@
+name: commentary notebook smoke test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e . datasets pandas tqdm jupyter nbconvert ipykernel
+      - name: Run the notebook with a tiny model on CPU
+        run: |
+          sed -e 's/MODEL = \\"qwen2.5:7b-instruct\\"/MODEL = \\"qwen2.5:0.5b-instruct\\"/' \
+              -e 's/SAMPLE = 500 /SAMPLE = 8 /' -e 's/REFERENCE_SAMPLE = 100 /REFERENCE_SAMPLE = 0 /' \
+              -e 's#!pip -q install git+https://github.com/iyertejas/chess-concepts-coach.git datasets#pass#' \
+              -e 's#!apt-get -qq install#!sudo apt-get -qq install#' \
+              notebooks/commentary_concepts.ipynb > smoke.ipynb
+          grep -c "0.5b-instruct" smoke.ipynb
+          jupyter nbconvert --to notebook --execute smoke.ipynb --output smoke-out.ipynb --ExecutePreprocessor.timeout=1800
+      - name: Show the labels
+        if: always()
+        run: head -c 3000 labels_sample.jsonl || true

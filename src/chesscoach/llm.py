@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from typing import Callable
 
@@ -79,3 +80,53 @@ class AnthropicLLM:
             self.output_tokens += usage.get("output_tokens", 0)
             return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
         raise RuntimeError("unreachable")
+
+
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+class OpenAICompatibleLLM:
+    """Client for any server with the OpenAI chat-completions interface.
+
+    That covers open-weight models served locally or on a GPU by Ollama
+    (``http://localhost:11434/v1``), llama.cpp's server, vLLM and LM Studio. Reasoning
+    models' ``<think>...</think>`` sections are removed from the reply.
+    """
+
+    def __init__(self, base_url: str, model: str, api_key: str | None = None, max_tokens: int = 1024,
+                 timeout: float = 120.0, max_retries: int = 3, temperature: float = 0.2):
+        self.url = base_url.rstrip("/") + "/chat/completions"
+        self.model = model
+        self.api_key = api_key or os.environ.get("CHESSCOACH_LLM_API_KEY", "none")
+        self.max_tokens = max_tokens
+        self.timeout = timeout
+        self.max_retries = max_retries
+        self.temperature = temperature
+        self.input_tokens = 0
+        self.output_tokens = 0
+
+    def __call__(self, prompt: str) -> str:
+        payload = {"model": self.model, "max_tokens": self.max_tokens, "temperature": self.temperature,
+                   "messages": [{"role": "user", "content": prompt}]}
+        for attempt in range(self.max_retries + 1):
+            response = requests.post(self.url, headers={"Authorization": f"Bearer {self.api_key}"},
+                                     json=payload, timeout=self.timeout)
+            if response.status_code in _RETRY_STATUS and attempt < self.max_retries:
+                time.sleep(2.0 * 2 ** attempt)
+                continue
+            response.raise_for_status()
+            data = response.json()
+            usage = data.get("usage") or {}
+            self.input_tokens += usage.get("prompt_tokens", 0)
+            self.output_tokens += usage.get("completion_tokens", 0)
+            text = (data.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+            return _THINK.sub("", text).strip()
+        raise RuntimeError("unreachable")
+
+
+def make_llm(model: str, llm_url: str | None = None, **kwargs) -> LLM:
+    """An open-model client if ``llm_url`` (or $CHESSCOACH_LLM_URL) is set, otherwise the Anthropic API."""
+    url = llm_url or os.environ.get("CHESSCOACH_LLM_URL")
+    if url:
+        return OpenAICompatibleLLM(url, model, **kwargs)
+    return AnthropicLLM(model=model, **kwargs)

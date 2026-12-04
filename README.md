@@ -29,7 +29,7 @@ Reviewing Black's moves.
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/try_in_colab.ipynb)
 
 **Learning concepts:** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/learn_concepts.ipynb) trains a small network on Lichess puzzles to recognise rule-based concepts and puzzle themes (free data, free GPU).
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/commentary_concepts.ipynb) turns human commentary from annotated games into checked concept labels (needs an Anthropic API key; a sample of 500 comments costs cents).
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iyertejas/chess-concepts-coach/blob/main/notebooks/commentary_concepts.ipynb) turns human commentary from annotated games into checked concept labels, using a free open-weight model on Colab's GPU (optionally compared with Claude Haiku).
 
 Or run the **review games** workflow from the Actions tab: choose the site, enter a username and read the result in the run summary.
 
@@ -57,7 +57,10 @@ chesscoach review --pgn examples/scholars_mate.pgn --player Bob
 
 # Options: --max-games N, --depth D (Stockfish depth, default 16),
 #          --threshold T (min drop in winning chances, default 10 points), --json,
-#          --narrate (LLM commentary checked against the evidence; needs ANTHROPIC_API_KEY)
+#          --narrate (LLM commentary checked against the evidence)
+
+# Commentary from an open-weight model, e.g. served locally by Ollama
+chesscoach review --lichess <username> --narrate --llm-url http://localhost:11434/v1 --model qwen2.5:3b-instruct
 
 # Concepts present in a position
 chesscoach facts "4k3/8/3p4/4p3/4P3/5N2/8/4K3 w - - 0 1"

@@ -46,3 +46,40 @@ def test_thinking_is_switched_off_per_model(monkeypatch):
     assert sent[0]["thinking"] == {"type": "disabled"}
     assert sent[1]["thinking"] == {"type": "between_tools"}
     assert "thinking" not in sent[2]
+
+
+def test_openai_compatible_client_strips_thinking(monkeypatch):
+    from chesscoach.llm import OpenAICompatibleLLM
+
+    sent = []
+
+    def post(url, json, headers, **kwargs):
+        sent.append((url, json))
+        return FakeResponse(200, {"choices": [{"message": {"content": "<think>hmm</think>\nAnswer."}}],
+                                  "usage": {"prompt_tokens": 7, "completion_tokens": 2}})
+
+    monkeypatch.setattr(llm_module.requests, "post", post)
+    client = OpenAICompatibleLLM("http://localhost:11434/v1/", "qwen2.5:7b-instruct")
+    assert client("hi") == "Answer."
+    assert sent[0][0] == "http://localhost:11434/v1/chat/completions"
+    assert sent[0][1]["model"] == "qwen2.5:7b-instruct"
+    assert (client.input_tokens, client.output_tokens) == (7, 2)
+
+
+def test_make_llm_chooses_backend(monkeypatch):
+    from chesscoach.llm import OpenAICompatibleLLM, make_llm
+
+    monkeypatch.delenv("CHESSCOACH_LLM_URL", raising=False)
+    assert isinstance(make_llm("claude-haiku-5-5", api_key="k"), AnthropicLLM)
+    assert isinstance(make_llm("qwen", llm_url="http://x/v1"), OpenAICompatibleLLM)
+    monkeypatch.setenv("CHESSCOACH_LLM_URL", "http://y/v1")
+    assert isinstance(make_llm("qwen"), OpenAICompatibleLLM)
+
+
+def test_cli_requires_model_with_llm_url(tmp_path, capsys):
+    from chesscoach.cli import main
+
+    src = tmp_path / "c.jsonl"
+    src.write_text("")
+    assert main(["extract", str(src), str(tmp_path / "o.jsonl"), "--llm-url", "http://x/v1"]) == 2
+    assert "--model" in capsys.readouterr().err

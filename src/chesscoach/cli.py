@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from .data import comments_from_games, fetch_lichess_studies, fetch_lichess_stud
 from .engine import EngineNotFound, StockfishEngine
 from .extract import EXTRACTION_MODEL, candidate_concepts, extract_file
 from .games import PlayerNotFound, fetch_chesscom_games, fetch_lichess_games, player_color, read_pgn_file
-from .llm import AnthropicLLM, MissingAPIKey
+from .llm import MissingAPIKey, make_llm
 from .narrate import NARRATION_MODEL, narrate
 from .review import review_game
 
@@ -42,7 +43,9 @@ def _build_parser() -> argparse.ArgumentParser:
     review.add_argument("--narrate", action="store_true",
                         help="Commentary written by an LLM and checked against the evidence "
                              "(needs ANTHROPIC_API_KEY).")
-    review.add_argument("--model", help=f"Model for --narrate (default: {NARRATION_MODEL}).")
+    review.add_argument("--model", help=f"Model for --narrate (default with the Anthropic API: {NARRATION_MODEL}).")
+    review.add_argument("--llm-url", help="Use an open-weight model on an OpenAI-compatible server, e.g. http://localhost:11434/v1 for Ollama "
+                             "(default: $CHESSCOACH_LLM_URL; otherwise the Anthropic API).")
 
     facts = sub.add_parser("facts", help="List the rule-checked concepts present in a position.")
     facts.add_argument("fen", help="Position in FEN, in quotes.")
@@ -67,9 +70,24 @@ def _build_parser() -> argparse.ArgumentParser:
                                              "only labels that check out on the board.")
     extract.add_argument("input", type=Path, help="JSONL file: fen, optional move, comment per line.")
     extract.add_argument("output", type=Path, help="Where to write the labelled JSONL.")
-    extract.add_argument("--model", default=EXTRACTION_MODEL, help=f"Model name (default: {EXTRACTION_MODEL}).")
+    extract.add_argument("--model", help=f"Model name (default with the Anthropic API: {EXTRACTION_MODEL}).")
+    extract.add_argument("--llm-url", help="Use an open-weight model on an OpenAI-compatible server, e.g. http://localhost:11434/v1 for Ollama "
+                             "(default: $CHESSCOACH_LLM_URL; otherwise the Anthropic API).")
     extract.add_argument("--limit", type=int, help="Only label the first N comments.")
     return parser
+
+
+class MissingModel(RuntimeError):
+    pass
+
+
+def _llm(args: argparse.Namespace, anthropic_default: str):
+    """The LLM client for this command: an open model if --llm-url is given, else the Anthropic API."""
+    url = args.llm_url or os.environ.get("CHESSCOACH_LLM_URL")
+    if url and not args.model:
+        raise MissingModel("With --llm-url, also give --model (the model's name on that server, "
+                           "e.g. qwen2.5:7b-instruct for Ollama).")
+    return make_llm(args.model or anthropic_default, llm_url=url)
 
 
 def _cmd_review(args: argparse.Namespace) -> int:
@@ -85,7 +103,7 @@ def _cmd_review(args: argparse.Namespace) -> int:
     if not games:
         print("No games found.", file=sys.stderr)
         return 1
-    llm = AnthropicLLM(model=args.model or NARRATION_MODEL) if args.narrate else None
+    llm = _llm(args, NARRATION_MODEL) if args.narrate else None
     reviews = []
     with StockfishEngine(args.engine, depth=args.depth) as engine:
         for game in games:
@@ -168,7 +186,7 @@ def _cmd_comments(args: argparse.Namespace) -> int:
 
 
 def _cmd_extract(args: argparse.Namespace) -> int:
-    counts = extract_file(args.input, args.output, AnthropicLLM(model=args.model), limit=args.limit)
+    counts = extract_file(args.input, args.output, _llm(args, EXTRACTION_MODEL), limit=args.limit)
     print(f"Labelled {counts['comments']} comments: {counts['verified']} labels verified, "
           f"{counts['unchecked']} without a rule, {counts['dropped']} dropped, {counts['errors']} errors.")
     return 0
@@ -180,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
                 "candidates": _cmd_candidates, "comments": _cmd_comments, "extract": _cmd_extract}
     try:
         return commands[args.command](args)
-    except (EngineNotFound, MissingAPIKey, PlayerNotFound) as error:
+    except (EngineNotFound, MissingAPIKey, MissingModel, PlayerNotFound) as error:
         print(error, file=sys.stderr)
         return 2
 
