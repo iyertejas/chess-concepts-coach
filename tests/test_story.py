@@ -58,3 +58,18 @@ def test_game_summary():
 
     assert game_summary(Review()) == ("taj24_7 (1650) vs Someone (1700), Sicilian Defense. "
                                       "The turning point was 19. Qf3??. Black won.")
+
+
+def test_trades_are_netted_out():
+    # 24. Qxh7+ Qxh7 25. Rxh7 Kxh7: the queens come off and Black wins the rook for a pawn
+    board = chess.Board("6kq/7p/8/8/8/8/7Q/6KR w - - 0 24")
+    assert board.is_legal(board.parse_san("Qxh7+"))
+    from chesscoach.story import _describe_exchange
+    text = _describe_exchange(board, ["Qxh7+", "Qxh7", "Rxh7", "Kxh7"])
+    assert text == "after the queens come off, wins the rook on h7 for a pawn"
+
+
+def test_tactical_facts_are_not_called_strategic():
+    fact = Fact("hanging_piece", chess.WHITE, ("c2",), "White's pawn on c2 is attacked and undefended")
+    text = tell(moment(material_swing=0, played_line=["Qf3", "Kh8"], allowed=[fact]))
+    assert "tactic" in text and "strategic" not in text

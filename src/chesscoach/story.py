@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 import chess
 
-from .concepts import PIECE_VALUES, Fact, color_name
+from .concepts import CONCEPTS, Fact, color_name
 
 MARKS = {"blunder": "??", "mistake": "?", "inaccuracy": "?!"}
 
@@ -106,6 +106,36 @@ def _describe_captures(captures: list[Capture]) -> str:
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and then " + parts[-1]
 
 
+def net_exchange(losses: list[Capture], gains: list[Capture]) -> tuple[list[str], list[Capture], list[Capture]]:
+    """Cancel captures of equal piece types (trades) between the two sides.
+
+    Returns the names of traded piece types, and what each side really lost and won.
+    """
+    lost, won, traded = list(losses), list(gains), []
+    for capture in list(lost):
+        match = next((g for g in won if g.piece == capture.piece), None)
+        if match is not None:
+            lost.remove(capture)
+            won.remove(match)
+            traded.append(chess.piece_name(capture.piece))
+    return traded, lost, won
+
+
+def _describe_exchange(board: chess.Board, played_line: list[str]) -> str:
+    """What the opponent wins in the played line, net of trades, e.g. 'wins the rook on h7 for a pawn'."""
+    mover = board.turn
+    captures = captures_in_line(board, played_line)
+    traded, lost, won = net_exchange([c for c in captures if c.by != mover], [c for c in captures if c.by == mover])
+    prefix = ""
+    if traded:
+        names = sorted(set(traded))
+        prefix = f"after the {' and '.join(n + 's' for n in names)} come off, "
+    text = f"{prefix}wins {_describe_captures(lost)}" if lost else "wins material"
+    if won:
+        text += " for " + " and ".join(f"a {chess.piece_name(c.piece)}" for c in won)
+    return text
+
+
 def _why_material_falls(board: chess.Board, move: chess.Move, first: Capture) -> str:
     """Why the opponent's first capture works: a defender left, or the moved piece is exposed."""
     target = chess.parse_square(first.square)
@@ -177,11 +207,9 @@ def tell(moment) -> str:
         story = "missed"
     elif moment.material_swing >= 1 and losses:
         why = _why_material_falls(board, move, losses[0])
-        taken = _describe_captures(losses[:2])
-        verb = _pick(["takes", "grabs", "picks up"], key)
+        exchange = _describe_exchange(board, moment.played_line)
         sentences = [f"{label} {why}.",
-                     f"{them} {verb} {taken}, which costs {who} {amount(moment.material_swing)}: "
-                     f"{numbered(board, moment.played_line)}.",
+                     f"{them} {exchange[0].lower() + exchange[1:]}: {numbered(board, moment.played_line)}.",
                      f"{swing}."]
         story = "material"
     elif moment.material_swing >= 1 and gains:
@@ -192,8 +220,11 @@ def tell(moment) -> str:
         facts = merge_facts(moment.allowed)[:2]
         if facts:
             consequence = "; ".join(f.text for f in facts)
-            sentences = [f"{label} {_pick(['changes the character of the position', 'is a strategic slip', 'lets the position drift'], key)}: "
-                         f"{consequence}.", f"{swing}."]
+            tactical = any(CONCEPTS[f.concept].category == "tactics" for f in facts)
+            opener = (_pick(["runs into a tactical problem", "lets a tactic in"], key) if tactical else
+                      _pick(["changes the character of the position", "is a strategic slip",
+                             "lets the position drift"], key))
+            sentences = [f"{label} {opener}: {consequence}.", f"{swing}."]
         else:
             sentences = [f"{label} looks harmless, but {swing}.",
                          f"The engine line shows why: {numbered(board, moment.played_line)}."]
