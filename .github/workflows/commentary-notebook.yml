@@ -12,12 +12,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install -e . datasets pandas tqdm jupyter nbconvert ipykernel
+        run: pip install -e . pandas tqdm jupyter nbconvert ipykernel
       - name: Run the notebook with a tiny model on CPU
         run: |
           sed -e 's/MODEL = \\"qwen2.5:7b-instruct\\"/MODEL = \\"qwen2.5:0.5b-instruct\\"/' \
               -e 's/SAMPLE = 500 /SAMPLE = 8 /' -e 's/REFERENCE_SAMPLE = 100 /REFERENCE_SAMPLE = 0 /' \
-              -e 's#!pip -q install git+https://github.com/iyertejas/chess-concepts-coach.git datasets#pass#' \
+              -e 's#!pip -q install git+https://github.com/iyertejas/chess-concepts-coach.git#pass#' \
               -e 's#!apt-get -qq install#!sudo apt-get -qq install#' \
               notebooks/commentary_concepts.ipynb > smoke.ipynb
           grep -c "0.5b-instruct" smoke.ipynb
