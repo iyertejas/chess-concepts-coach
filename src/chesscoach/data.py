@@ -1,7 +1,9 @@
 """Data for learning concepts.
 
-* :func:`encode_board` turns a position into planes for a neural network, always from the point
-  of view of the side to move (the board is mirrored when Black is to move).
+* :func:`encode_board` turns a position into planes for a neural network, from the point of view
+  of the side to move (the board is mirrored when Black is to move).
+* :func:`encode_line` stacks the planes of a position and the positions along a line of moves,
+  all from one side's point of view.
 * :func:`rule_labels` labels a position with the rule-based concepts, as "us" (side to move)
   and "them".
 * :func:`iter_puzzles` reads the Lichess puzzle database (public domain, with theme tags).
@@ -28,7 +30,7 @@ from .games import USER_AGENT, PlayerNotFound, read_games
 # ---------------------------------------------------------------- encoding
 
 PIECE_PLANES = 12  # our pawn..king, then their pawn..king
-NUM_PLANES = 23    # + 4 castling rights + en passant square + move from + move to + 4 attack planes
+NUM_PLANES = 27    # + 4 castling + en passant + move from/to + 4 attack + 2 pawn reach + 2 mobility
 
 # Value of the cheapest attacker, for the attack planes (the king counts as 10).
 _ATTACK_VALUE = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 10}
@@ -39,22 +41,62 @@ def oriented(board: chess.Board) -> chess.Board:
     return board if board.turn == chess.WHITE else board.mirror()
 
 
-def encode_board(board: chess.Board, move: chess.Move | None = None):
-    """A ``(23, 8, 8)`` float32 array; indices are ``[plane, rank, file]`` from the mover's view.
+def _pawn_reach(board: chess.Board, color: chess.Color) -> int:
+    """Squares some pawn of ``color`` attacks now or could attack after advancing (blockers ignored).
 
-    Planes 0-5: the mover's pawns, knights, bishops, rooks, queens, king; 6-11: the opponent's;
+    A permanent fact in the making: a square outside this set can never be attacked by those pawns.
+    """
+    reach = 0
+    for pawn in board.pieces(chess.PAWN, color):
+        file, rank = chess.square_file(pawn), chess.square_rank(pawn)
+        ranks = range(rank + 1, 8) if color == chess.WHITE else range(0, rank)
+        for r in ranks:
+            for f in (file - 1, file + 1):
+                if 0 <= f < 8:
+                    reach |= chess.BB_SQUARES[chess.square(f, r)]
+    return reach
+
+
+def _destinations(board: chess.Board, color: chess.Color) -> list[int]:
+    """How many moves of ``color`` land on each square: legal moves for the side to move,
+    pseudo-legal moves (as if it were their turn) for the other side."""
+    counts = [0] * 64
+    if board.turn == color:
+        moves = board.legal_moves
+    else:
+        probe = board.copy(stack=False)
+        probe.turn = color
+        probe.ep_square = None
+        moves = probe.generate_pseudo_legal_moves()
+    for move in moves:
+        counts[move.to_square] += 1
+    return counts
+
+
+def encode_board(board: chess.Board, move: chess.Move | None = None, color: chess.Color | None = None):
+    """A ``(27, 8, 8)`` float32 array; indices are ``[plane, rank, file]``.
+
+    The view is that of ``color`` (default: the side to move): the board is mirrored for Black, so
+    "our" pieces always start on ranks 1-2.
+
+    Planes 0-5: our pawns, knights, bishops, rooks, queens, king; 6-11: the opponent's;
     12-15: castling rights (our king side, our queen side, theirs, theirs), constant planes;
     16: en passant square; 17-18: from- and to-square of ``move``, if given;
     19-20: how many of our / their pieces attack each square;
     21-22: value of our / their cheapest attacker of each square (pawn 1, knight and bishop 3,
-    rook 5, queen 9, king 10; 0 if none).
+    rook 5, queen 9, king 10; 0 if none);
+    23-24: squares our / their pawns could ever attack (now or after advancing);
+    25-26: how many of our / their moves land on each square (legal for the side to move,
+    pseudo-legal for the other).
 
     All entries are whole numbers, so the array can be stored as uint8.
     """
     import numpy as np
 
-    flip = board.turn == chess.BLACK
-    b = oriented(board)
+    if color is None:
+        color = board.turn
+    flip = color == chess.BLACK
+    b = board.mirror() if flip else board
     planes = np.zeros((NUM_PLANES, 8, 8), dtype=np.float32)
     for square, piece in b.piece_map().items():
         index = piece.piece_type - 1 + (0 if piece.color == chess.WHITE else 6)
@@ -65,19 +107,44 @@ def encode_board(board: chess.Board, move: chess.Move | None = None):
         planes[12 + i] = float(right)
     if b.ep_square is not None:
         planes[16, chess.square_rank(b.ep_square), chess.square_file(b.ep_square)] = 1.0
+    reach = {side: _pawn_reach(b, side) for side in (chess.WHITE, chess.BLACK)}
+    moves = {side: _destinations(b, side) for side in (chess.WHITE, chess.BLACK)}
     for square in chess.SQUARES:
         rank, file = chess.square_rank(square), chess.square_file(square)
-        for side, (count_plane, value_plane) in ((chess.WHITE, (19, 21)), (chess.BLACK, (20, 22))):
+        for side, (count_plane, value_plane, reach_plane, move_plane) in ((chess.WHITE, (19, 21, 23, 25)),
+                                                                         (chess.BLACK, (20, 22, 24, 26))):
             attackers = b.attackers(side, square)
             if attackers:
                 planes[count_plane, rank, file] = len(attackers)
                 planes[value_plane, rank, file] = min(_ATTACK_VALUE[b.piece_type_at(a)] for a in attackers)
+            if reach[side] & chess.BB_SQUARES[square]:
+                planes[reach_plane, rank, file] = 1.0
+            planes[move_plane, rank, file] = moves[side][square]
     if move is not None:
         for plane, square in ((17, move.from_square), (18, move.to_square)):
             if flip:
                 square = chess.square_mirror(square)
             planes[plane, chess.square_rank(square), chess.square_file(square)] = 1.0
     return planes
+
+
+def encode_line(board: chess.Board, moves: list[chess.Move], steps: int = 4):
+    """A ``(steps * 27, 8, 8)`` array: the position and the positions after each of the first
+    ``steps - 1`` moves of ``moves``, all seen from the side to move in ``board``. Each frame marks
+    the move played from it; frames past the end of the line are zero.
+    """
+    import numpy as np
+
+    color = board.turn
+    frames = np.zeros((steps, NUM_PLANES, 8, 8), dtype=np.float32)
+    b = board.copy(stack=False)
+    for k in range(steps):
+        move = moves[k] if k < len(moves) else None
+        frames[k] = encode_board(b, move, color=color)
+        if move is None:
+            break
+        b.push(move)
+    return frames.reshape(steps * NUM_PLANES, 8, 8)
 
 
 # ---------------------------------------------------------------- rule labels

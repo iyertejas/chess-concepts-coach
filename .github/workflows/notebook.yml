@@ -17,7 +17,7 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
       - name: Run the notebook on a small sample
         run: |
-          sed -e 's/N = 300_000/N = 2_000/' -e 's/epochs=12/epochs=1/' \
+          sed -e 's/N = 200_000/N = 2_000/' -e 's/epochs=12/epochs=1/' \
               -e 's/"!pip/"# pip/' \
               notebooks/learn_concepts.ipynb > smoke.ipynb
           jupyter nbconvert --to notebook --execute smoke.ipynb --output smoke-out.ipynb --ExecutePreprocessor.timeout=1200

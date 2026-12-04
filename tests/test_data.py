@@ -5,7 +5,7 @@ import chess
 import numpy as np
 
 from chesscoach.cli import main
-from chesscoach.data import (NUM_PLANES, RULE_LABELS, clean_comment, comments_from_games, encode_board,
+from chesscoach.data import (NUM_PLANES, RULE_LABELS, clean_comment, comments_from_games, encode_board, encode_line,
                              iter_puzzles, rule_labels)
 from chesscoach.games import read_games
 
@@ -119,3 +119,30 @@ def test_attack_planes_contain_the_hanging_piece_rule():
             assert _hanging_from_planes(planes, False) == labels["hanging_piece:them"], board.fen()
             checked += 1
     assert checked > 500
+
+
+def test_pawn_reach_and_mobility_planes():
+    planes = encode_board(chess.Board())
+    assert planes[23].sum() == 48 and planes[23, 2:].min() == 1  # our pawns could reach ranks 3-8
+    assert planes[24].sum() == 48 and planes[24, :6].min() == 1  # theirs, ranks 1-6
+    assert planes[25].sum() == 20 and planes[26].sum() == 20  # 20 moves each
+    assert planes[25, 3, 4] == 1 and planes[25, 2, 5] == 2  # e4: e2-e4; f3: f2-f3 and Ng1-f3
+    # Black's e5 pawn attacks d4 now and can never attack c4.
+    board = chess.Board("4k3/8/8/4p3/3P4/8/8/4K3 w - - 0 1")
+    planes = encode_board(board)
+    assert planes[24, 3, 3] == 1 and planes[24, 3, 2] == 0  # d4 yes, c4 no
+    assert np.array_equal(planes, np.round(planes))
+
+
+def test_encode_line_keeps_one_point_of_view():
+    board = chess.Board()
+    moves = [chess.Move.from_uci(u) for u in ("e2e4", "e7e5", "g1f3")]
+    line = encode_line(board, moves, steps=4)
+    assert line.shape == (4 * NUM_PLANES, 8, 8)
+    first, second = line[:NUM_PLANES], line[NUM_PLANES:2 * NUM_PLANES]
+    assert np.array_equal(first, encode_board(board, moves[0]))
+    assert second[0, 3, 4] == 1  # our (White's) e-pawn on e4, not mirrored although Black is to move
+    assert second[17, 6, 4] == 1 and second[18, 4, 4] == 1  # Black's reply e7-e5, unmirrored
+    short = encode_line(board, moves[:1], steps=4)
+    assert short[NUM_PLANES:2 * NUM_PLANES, 0, 3, 4] == 1  # position after e4 is still shown
+    assert short[2 * NUM_PLANES:].max() == 0  # nothing after the end of the line

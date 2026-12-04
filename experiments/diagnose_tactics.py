@@ -34,7 +34,8 @@ with open(path, "rb") as fh:
     text = io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(fh), encoding="utf-8")
     puzzles = list(iter_puzzles(text, limit=N))
 X = np.stack([encode_board(p.board) for p in puzzles]).astype(np.float32)
-X[:, 19:] *= 0.1
+X[:, 19:23] *= 0.1
+X[:, 25:27] *= 0.1
 Y = np.array([rule_labels(p.board) for p in puzzles], dtype=np.float32)[:, columns]
 n_train = int(0.8 * N)
 print(f"{N} positions encoded in {time.time() - start:.0f}s", flush=True)
