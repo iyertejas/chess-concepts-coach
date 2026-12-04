@@ -81,9 +81,19 @@ def test_rook_files():
 
 
 def test_outpost():
-    assert squares(facts_for("4k3/8/8/3N4/4P3/8/8/4K3 w - - 0 1", "outpost", chess.WHITE)) == {"d5"}
+    occupied = facts_for("4k3/8/8/3N4/4P3/8/8/4K3 w - - 0 1", "outpost", chess.WHITE)
+    assert "d5" in squares(occupied)
+    assert any("knight on d5 sits on an outpost" in f.text for f in occupied)
     # a black c-pawn could still advance to c6 and attack d5
-    assert facts_for("4k3/2p5/8/3N4/4P3/8/8/4K3 w - - 0 1", "outpost", chess.WHITE) == []
+    assert "d5" not in squares(facts_for("4k3/2p5/8/3N4/4P3/8/8/4K3 w - - 0 1", "outpost", chess.WHITE))
+
+
+def test_outpost_square_without_a_piece():
+    # King's Indian after 1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Nf3 O-O 6. Be2 Nbd7 7. O-O e5 8. dxe5 dxe5:
+    # d4 is an outpost for Black (supported by e5, no White pawn can attack it); d5 is not one for White (...c6)
+    board = chess.Board("r1bq1rk1/pppn1pbp/5np1/4p3/2P1P3/2N2N2/PP2BPPP/R1BQ1RK1 w - - 0 9")
+    assert "d4" in squares(CHECKERS["outpost"](board, chess.BLACK))
+    assert "d5" not in squares(CHECKERS["outpost"](board, chess.WHITE))
 
 
 def test_weak_square():

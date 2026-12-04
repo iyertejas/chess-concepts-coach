@@ -116,7 +116,8 @@ VOCABULARY: list[Concept] = [
     Concept("weak_square", "weak square", "squares", False,
             "A square in your own half that your pawns can never cover again, already covered by an enemy pawn."),
     Concept("outpost", "outpost", "squares", True,
-            "A knight or bishop in the enemy half, supported by a pawn, that enemy pawns can never attack."),
+            "A square in the enemy half (4th to 6th rank), supported by your pawn, that enemy pawns can never "
+            "attack: an ideal post for a knight or bishop, whether or not one stands there yet."),
     # Pieces
     Concept("rook_open_file", "rook on an open file", "pieces", True,
             "A rook on a file with no pawns."),
@@ -540,17 +541,23 @@ def _weak_square(board: chess.Board, color: chess.Color) -> list[Fact]:
 def _outpost(board: chess.Board, color: chess.Color) -> list[Fact]:
     own_pawns = board.pieces(chess.PAWN, color)
     facts = []
-    for piece_type in (chess.KNIGHT, chess.BISHOP):
-        for square in board.pieces(piece_type, color):
-            if not 3 <= _rel_rank(square, color) <= 5:
-                continue
-            if not (board.attackers(color, square) & own_pawns):
-                continue
-            if _pawns_could_attack(board, not color, square):
-                continue
-            facts.append(Fact("outpost", color, (_sq(square),),
-                              f"{color_name(color)}'s {chess.piece_name(piece_type)} on {_sq(square)} is on an "
-                              f"outpost: supported by a pawn and safe from enemy pawns"))
+    for square in chess.SQUARES:
+        if not 3 <= _rel_rank(square, color) <= 5:
+            continue
+        occupant = board.piece_at(square)
+        if occupant is not None and occupant.piece_type == chess.PAWN:
+            continue
+        if not (board.attackers(color, square) & own_pawns):
+            continue
+        if _pawns_could_attack(board, not color, square):
+            continue
+        if occupant is not None and occupant.color == color and occupant.piece_type in (chess.KNIGHT, chess.BISHOP):
+            text = (f"{color_name(color)}'s {chess.piece_name(occupant.piece_type)} on {_sq(square)} sits on an "
+                    f"outpost: supported by a pawn and safe from enemy pawns")
+        else:
+            text = (f"{_sq(square)} is an outpost for {color_name(color)}: supported by a pawn, "
+                    f"and no enemy pawn can ever attack it")
+        facts.append(Fact("outpost", color, (_sq(square),), text))
     return facts
 
 
