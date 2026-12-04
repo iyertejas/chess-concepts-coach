@@ -153,7 +153,7 @@ def tell(moment) -> str:
     who, them = color_name(mover), color_name(not mover)
     played_san = moment.played_line[0] if moment.played_line else moment.played.split()[-1]
     move = board.parse_san(played_san)
-    label = numbered(board, [played_san]) + MARKS.get(moment.classification, "")
+    label = (numbered(board, [played_san]) or moment.played) + MARKS.get(moment.classification, "")
     best_label = moment.best
     before, after = standing(moment.win_before), standing(moment.win_after)
     swing = (f"{who} goes from {before} to {after}" if before != after
@@ -165,9 +165,11 @@ def tell(moment) -> str:
     mate_missed = getattr(moment, "mate_missed", None)
 
     if moment.mate_allowed is not None:
-        mate_line = numbered(board, moment.played_line)
+        after_move = board.copy(stack=False)
+        after_move.push(move)
+        mate_line = numbered(after_move, moment.played_line[1:])
         opener = _pick([f"{label} walks straight into mate", f"{label} allows a forced mate",
-                        f"After {label} there is no defence"], key)
+                        f"After {label} there is no defence against mate"], key)
         sentences = [f"{opener}: {mate_line}."]
         story = "mate"
     elif mate_missed is not None:

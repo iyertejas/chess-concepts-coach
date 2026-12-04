@@ -4,8 +4,8 @@ from chesscoach.concepts import Fact
 from chesscoach.review import Moment
 from chesscoach.story import game_summary, merge_facts, numbered, standing, tell
 
-# White's queen on d1 guards c2; 19. Qf3? walks away and Black's queen on c5 takes the pawn.
-FEN = "6k1/8/8/2q5/8/8/2P5/3Q2K1 w - - 0 19"
+# White's queen on d1 guards c2; 19. Qf3? walks away and Black's queen on c8 takes the pawn.
+FEN = "2q3k1/8/8/8/8/8/2P5/3Q2K1 w - - 0 19"
 
 
 def moment(**changes):
