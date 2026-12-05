@@ -144,5 +144,5 @@ def test_encode_line_keeps_one_point_of_view():
     assert second[0, 3, 4] == 1  # our (White's) e-pawn on e4, not mirrored although Black is to move
     assert second[17, 6, 4] == 1 and second[18, 4, 4] == 1  # Black's reply e7-e5, unmirrored
     short = encode_line(board, moves[:1], steps=4)
-    assert short[NUM_PLANES:2 * NUM_PLANES, 0, 3, 4] == 1  # position after e4 is still shown
+    assert short[NUM_PLANES + 0, 3, 4] == 1  # position after e4 is still shown
     assert short[2 * NUM_PLANES:].max() == 0  # nothing after the end of the line
